@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>댓글 패널 (mock)</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; display: flex; flex-direction: column; background: Canvas; color: CanvasText; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); }
+  header strong { font-size: 15px; }
+  button { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: transparent; color: inherit; cursor: pointer; }
+  main { flex: 1; overflow: auto; padding: 8px 12px; }
+  .thread { padding: 10px; margin: 0 0 8px; border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); border-radius: 10px; cursor: pointer; }
+  .thread.sel { border-color: #f59f00; box-shadow: 0 0 0 2px rgba(245, 159, 0, .35); }
+  .thread.resolved { opacity: .6; }
+  .meta { font-size: 12px; opacity: .7; margin-bottom: 4px; }
+  .row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .composer { padding: 10px 12px; border-top: 1px solid color-mix(in srgb, CanvasText 15%, transparent); }
+  .composer textarea { width: 100%; height: 64px; font: inherit; padding: 8px; border-radius: 8px; }
+  .composer .anchor { font-size: 12px; opacity: .75; margin-bottom: 6px; word-break: break-all; }
+  #log { font: 11px/1.4 ui-monospace, monospace; max-height: 72px; overflow: auto; padding: 6px 12px; opacity: .7; border-top: 1px dashed color-mix(in srgb, CanvasText 20%, transparent); white-space: pre-wrap; }
+  .empty { opacity: .6; padding: 16px 0; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <strong>댓글 (mock)</strong>
+  <span>
+    <button id="general" type="button">일반 댓글 추가</button>
+    <button id="close" type="button">닫기</button>
+  </span>
+</header>
+<main id="list"></main>
+<div class="composer" id="composer" hidden>
+  <div class="anchor" id="anchor"></div>
+  <textarea id="body" placeholder="댓글을 남겨요"></textarea>
+  <div class="row">
+    <button id="save" type="button">저장</button>
+    <button id="cancel" type="button">취소</button>
+  </div>
+</div>
+<div id="log"></div>
+<script>
+(function () {
+  'use strict';
+  var PARENT_ORIGIN = '__CONTENT_ORIGIN__';
+  var READY_DELAY = Number('__READY_DELAY__') || 0;
+  var SOURCE = 'artifact-panel';
+  var params = new URLSearchParams(location.search);
+  var artifactId = params.get('artifact') || '';
+  var version = Number(params.get('version') || 0);
+  var threads = [];
+  var selected = null;
+  var draftAnchor = null;
+  var received = [];
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function log(text) {
+    $('log').textContent = text + '\n' + $('log').textContent;
+  }
+
+  function send(msg) {
+    msg.source = SOURCE;
+    window.parent.postMessage(msg, PARENT_ORIGIN);
+    log('보냄 ' + msg.type + (msg.id != null ? ' ' + msg.id : ''));
+  }
+
+  function sendThreads() {
+    var pins = [];
+    var openCount = 0;
+    threads.forEach(function (t) {
+      if (t.status === 'open') openCount += 1;
+      if (t.anchor && t.anchor.type === 'html') {
+        pins.push({ id: t.id, number: t.number, status: t.status, version: t.version, anchor: t.anchor });
+      }
+    });
+    send({ type: 'threads', pins: pins, openCount: openCount });
+  }
+
+  function api(method, path, body) {
+    return fetch(path, {
+      method: method,
+      headers: body ? { 'content-type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (res) { return res.status === 204 ? null : res.json(); });
+  }
+
+  function load() {
+    return api('GET', '/mock/threads?artifact=' + encodeURIComponent(artifactId)).then(function (list) {
+      threads = list;
+      render();
+    });
+  }
+
+  function render() {
+    var list = $('list');
+    list.textContent = '';
+    if (!threads.length) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '댓글이 없어요';
+      list.appendChild(empty);
+    }
+    threads.forEach(function (t) {
+      var box = document.createElement('div');
+      box.className = 'thread' + (t.id === selected ? ' sel' : '') + (t.status === 'resolved' ? ' resolved' : '');
+      box.dataset.id = t.id;
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = '핀 ' + t.number + ', 버전 ' + t.version + (t.version !== version ? ' (다른 버전)' : '') +
+        (t.status === 'resolved' ? ', 해결' : '') + (t.anchor ? ', ' + t.anchor.path : ', 일반 댓글');
+      var body = document.createElement('div');
+      body.textContent = t.body;
+      var row = document.createElement('div');
+      row.className = 'row';
+      var toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.dataset.act = 'toggle';
+      toggle.textContent = t.status === 'open' ? '해결' : '다시 열기';
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.dataset.act = 'delete';
+      del.textContent = '삭제';
+      row.appendChild(toggle);
+      row.appendChild(del);
+      box.appendChild(meta);
+      box.appendChild(body);
+      if (t.anchor) {
+        var a = document.createElement('div');
+        a.className = 'meta';
+        a.textContent = t.anchor.element + ' / ' + t.anchor.selector + ' / "' + t.anchor.text + '"';
+        box.appendChild(a);
+      }
+      box.appendChild(row);
+      list.appendChild(box);
+    });
+    $('composer').hidden = !draftAnchor;
+    if (draftAnchor) {
+      $('anchor').textContent = draftAnchor.element + ' / ' + draftAnchor.selector + ' / "' + draftAnchor.text + '" / ' +
+        draftAnchor.relX + ', ' + draftAnchor.relY;
+    }
+  }
+
+  $('list').addEventListener('click', function (e) {
+    var box = e.target.closest('.thread');
+    if (!box) return;
+    var id = Number(box.dataset.id);
+    var act = e.target.dataset.act;
+    var thread = threads.find(function (t) { return t.id === id; });
+    if (act === 'toggle') {
+      api('PATCH', '/mock/threads/' + id, { status: thread.status === 'open' ? 'resolved' : 'open' }).then(load).then(sendThreads);
+      return;
+    }
+    if (act === 'delete') {
+      api('DELETE', '/mock/threads/' + id).then(load).then(sendThreads);
+      return;
+    }
+    selected = id;
+    render();
+    if (thread.anchor) send({ type: 'locate', id: id });
+  });
+
+  $('save').addEventListener('click', function () {
+    var text = $('body').value.trim() || '(내용 없음)';
+    api('POST', '/mock/threads', { artifactId: artifactId, version: version, body: text, anchor: draftAnchor }).then(function (t) {
+      draftAnchor = null;
+      selected = t.id;
+      $('body').value = '';
+      return load();
+    }).then(sendThreads);
+  });
+
+  $('cancel').addEventListener('click', function () {
+    draftAnchor = null;
+    render();
+    send({ type: 'cancel-pin' });
+  });
+
+  $('general').addEventListener('click', function () {
+    api('POST', '/mock/threads', { artifactId: artifactId, version: version, body: '일반 댓글', anchor: null }).then(load).then(sendThreads);
+  });
+
+  $('close').addEventListener('click', function () {
+    draftAnchor = null;
+    render();
+    send({ type: 'close' });
+  });
+
+  window.addEventListener('message', function (e) {
+    if (e.origin !== PARENT_ORIGIN) return;
+    var d = e.data;
+    if (!d || d.source !== 'artifact-toolbar') return;
+    received.push(d);
+    log('받음 ' + d.type + (d.id != null ? ' ' + d.id : ''));
+    if (d.type === 'new-pin') {
+      draftAnchor = d.anchor;
+      selected = null;
+      render();
+    } else if (d.type === 'select-thread') {
+      draftAnchor = null;
+      selected = d.id;
+      render();
+      var box = document.querySelector('.thread.sel');
+      if (box) box.scrollIntoView({ block: 'nearest' });
+    } else if (d.type === 'show-list') {
+      draftAnchor = null;
+      selected = null;
+      render();
+    } else if (d.type === 'submit-form') {
+      // The mock keeps nothing. It only tells the toolbar that the save worked.
+      send({
+        type: 'form-result', requestId: d.requestId, ok: true,
+        submission: { id: received.length, artifactId: 'demo', version: 0, form: d.form, path: '',
+          answers: d.answers, createdAt: new Date().toISOString() }
+      });
+    }
+  });
+
+  // Test hooks for the harness only.
+  window.__mock = {
+    received: received,
+    reload: function () { return load().then(sendThreads); }
+  };
+
+  load().then(function () {
+    setTimeout(function () {
+      send({ type: 'ready' });
+      sendThreads();
+    }, READY_DELAY);
+  });
+})();
+</script>
+</body>
+</html>

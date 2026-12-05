@@ -39,6 +39,15 @@ REX_SOCKET="$HOME/Library/Application Support/rex/server.sock"
 LAUNCHER=${REXWEB_LAUNCHER:-}
 RELEASES=${REXWEB_RELEASES:-https://github.com/Reasonably/rex-web/releases/latest/download}
 
+# Artifacts: an optional review server for agent output, served by the same
+# gateway on its own two ports. See "rexweb artifacts".
+ARTIFACTS_ROOT=$ROOT/artifacts
+ARTIFACTS_DATA=${REXWEB_ARTIFACTS_DATA:-$DATA/artifacts}
+ARTIFACTS_APP_PORT=${REXWEB_ARTIFACTS_APP_PORT:-8800}
+ARTIFACTS_CONTENT_PORT=${REXWEB_ARTIFACTS_CONTENT_PORT:-8801}
+ARTIFACTS_PUBLIC_APP_PORT=${REXWEB_ARTIFACTS_PUBLIC_APP_PORT:-8443}
+ARTIFACTS_PUBLIC_CONTENT_PORT=${REXWEB_ARTIFACTS_PUBLIC_CONTENT_PORT:-8444}
+
 if [[ -d $ROOT/gateway/src ]]; then
   FROM_SOURCE=1
   BIN=$ROOT/gateway/target/release/gateway
@@ -96,6 +105,13 @@ cmd_doctor() {
   check "Tailscale Serve (포트 $HTTPS_PORT)" 'tailscale_cli serve status 2>/dev/null | grep -q ":$HTTPS_PORT"'
   say "선택 기능:"
   check "화면 도우미 서비스" '[[ -n $(pid_of $SCREEN_LABEL) ]]'
+  if artifacts_enabled; then
+    check "아티팩트 서버" 'curl -fsS -m 2 "http://127.0.0.1:$ARTIFACTS_APP_PORT/api/config"'
+    check "Tailscale Serve (포트 $ARTIFACTS_PUBLIC_APP_PORT, $ARTIFACTS_PUBLIC_CONTENT_PORT)" 'tailscale_cli serve status 2>/dev/null | grep -q ":$ARTIFACTS_PUBLIC_CONTENT_PORT"'
+    check "artifact 명령 (python3)" 'command -v python3 && [[ -x $HOME/.local/bin/artifact ]]'
+  else
+    say "  [끔]   아티팩트 (켜려면 rexweb artifacts install)"
+  fi
   if [[ -n $(tailnet_name) ]]; then say "주소: $(page_url)"; fi
   return $bad
 }
@@ -118,11 +134,35 @@ write_config() {
 
 xml() { local s=${1//&/&amp;}; s=${s//</&lt;}; print -r -- "${s//>/&gt;}"; }
 
+# config.env holds KEY=value lines that the install writes.
+config_get() { [[ -f $CONFIG ]] && sed -n "s/^$1=//p" "$CONFIG" | tail -1; }
+config_set() {
+  local rest
+  rest=$(grep -v "^$1=" "$CONFIG" 2>/dev/null || true)
+  { [[ -n $rest ]] && print -r -- "$rest"; print -r -- "$1=$2"; } > "$CONFIG.new"
+  chmod 600 "$CONFIG.new"
+  mv "$CONFIG.new" "$CONFIG"
+}
+
+plist_env() { print -r -- "    <key>$1</key>
+    <string>$(xml "$2")</string>"; }
+
 write_plist() {
   mkdir -p "${PLIST:h}" "$LOGS"
   local args="    <string>$(xml "$BIN")</string>"
   if [[ -n $LAUNCHER ]]; then args="    <string>$(xml "$LAUNCHER")</string>
 $args"; fi
+  local extra=""
+  if artifacts_enabled; then
+    extra="$(plist_env REXWEB_ARTIFACTS_DATA "$ARTIFACTS_DATA")
+$(plist_env REXWEB_ARTIFACTS_PUBLIC_HOST "$(tailnet_name)")
+$(plist_env REXWEB_ARTIFACTS_APP_PORT "$ARTIFACTS_APP_PORT")
+$(plist_env REXWEB_ARTIFACTS_CONTENT_PORT "$ARTIFACTS_CONTENT_PORT")
+$(plist_env REXWEB_ARTIFACTS_PUBLIC_APP_PORT "$ARTIFACTS_PUBLIC_APP_PORT")
+$(plist_env REXWEB_ARTIFACTS_PUBLIC_CONTENT_PORT "$ARTIFACTS_PUBLIC_CONTENT_PORT")
+$(plist_env REXWEB_ARTIFACTS_WEB_DIST "$ARTIFACTS_ROOT/web/dist")
+$(plist_env REXWEB_ARTIFACTS_TOOLBAR "$ARTIFACTS_ROOT/toolbar/toolbar.js")"
+  fi
   cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -144,6 +184,7 @@ $args
     <string>$(xml "$UPLOADS")</string>
     <key>REXWEB_LISTEN</key>
     <string>127.0.0.1:$LOCAL_PORT</string>
+$extra
     <key>PATH</key>
     <string>/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin</string>
   </dict>
@@ -188,24 +229,30 @@ cmd_install() {
   fi
   [[ -x $BIN ]] || fail "게이트웨이 프로그램이 없어요: $BIN"
   write_config
+  if artifacts_enabled; then artifacts_build; artifacts_links; fi
   write_plist
   link_command
   if loaded $LABEL; then launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true; fi
   launchctl bootstrap "$DOMAIN" "$PLIST"
   launchctl enable "$DOMAIN/$LABEL"
   serve_on
+  if artifacts_enabled; then artifacts_serve_on; fi
   sleep 1
   cmd_status
+  if artifacts_enabled; then wait_artifacts; artifacts_status; fi
+  return 0
 }
 
 cmd_uninstall() {
   if loaded $LABEL; then launchctl bootout "$DOMAIN/$LABEL" || true; fi
   rm -f "$PLIST"
   serve_off
+  artifacts_serve_off
+  artifacts_unlink
   cmd_screen uninstall >/dev/null 2>&1 || true
   if [[ -L $HOME/.local/bin/rexweb ]]; then rm -f "$HOME/.local/bin/rexweb"; fi
   say "rex-web을 껐고 등록을 지웠어요."
-  say "설정과 올린 파일은 남겨 두었어요: $DATA"
+  say "설정, 올린 파일, 아티팩트는 남겨 두었어요: $DATA"
   if [[ $FROM_SOURCE == 0 ]]; then say "프로그램 폴더도 지우려면: rm -rf \"$ROOT\""; fi
 }
 
@@ -383,12 +430,173 @@ cmd_screen() {
   esac
 }
 
+# ---- Artifacts ----------------------------------------------------------------
+#
+# Agents publish documents, designs and forms with the "artifact" command; the
+# user reviews and comments on them from the phone. The gateway serves them on
+# two extra ports: the app (8443) and the uploaded content (8444), kept on
+# separate origins so an uploaded page cannot reach the app.
+
+artifacts_enabled() { [[ $(config_get REXWEB_ARTIFACTS) == 1 ]]; }
+artifacts_url() { print -r -- "https://$(tailnet_name):$ARTIFACTS_PUBLIC_APP_PORT"; }
+
+# Skills go where the agents look for them. Claude Code always; Codex only
+# when it is installed.
+SKILL_LINKS=(
+  "$HOME/.claude/skills/artifact-server:artifact-server"
+  "$HOME/.claude/skills/artifact-interview:artifact-interview"
+)
+[[ -d $HOME/.codex ]] && SKILL_LINKS+=(
+  "$HOME/.codex/skills/artifact-server:artifact-server"
+  "$HOME/.codex/skills/artifact-interview:artifact-interview"
+)
+
+# link_to <link> <target>: replaces an old link. Leaves a real file or folder alone.
+link_to() {
+  if [[ -e $1 && ! -L $1 ]]; then
+    say "참고: $1 이 이미 있어서 그대로 두었어요."
+    return
+  fi
+  mkdir -p "${1:h}"
+  ln -sfn "$2" "$1"
+}
+
+# unlink_ours <link>: removes the link only if it points into this install.
+unlink_ours() {
+  [[ -L $1 ]] || return 0
+  [[ $(readlink "$1") == $ROOT/* ]] && rm -f "$1"
+  return 0
+}
+
+# agy (Antigravity CLI) reads skill folders from the entries of its global
+# skills.json. op is add or remove.
+agy_skills() {
+  local file=$HOME/.gemini/config/skills.json
+  [[ -d ${file:h} ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  SKILLS_DIR=$ROOT/skills OP=$1 FILE=$file python3 - <<'PY'
+import json, os
+path, op, folder = os.environ['FILE'], os.environ['OP'], os.environ['SKILLS_DIR']
+try:
+    with open(path, encoding='utf-8') as f:
+        data = json.load(f)
+except FileNotFoundError:
+    data = {}
+entries = [e for e in data.get('entries', []) if e.get('path') != folder]
+if op == 'add':
+    entries.append({'path': folder, 'include_only': ['artifact-server', 'artifact-interview']})
+data['entries'] = entries
+with open(path, 'w', encoding='utf-8') as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+    f.write('\n')
+PY
+}
+
+artifacts_links() {
+  local entry
+  for entry in "${SKILL_LINKS[@]}"; do
+    link_to "${entry%%:*}" "$ROOT/skills/${entry#*:}"
+  done
+  chmod +x "$ROOT/skills/artifact-server/scripts/artifact"
+  link_to "$HOME/.local/bin/artifact" "$ROOT/skills/artifact-server/scripts/artifact"
+  agy_skills add
+}
+
+artifacts_unlink() {
+  local entry
+  for entry in "${SKILL_LINKS[@]}"; do unlink_ours "${entry%%:*}"; done
+  unlink_ours "$HOME/.local/bin/artifact"
+  agy_skills remove
+}
+
+artifacts_serve_on() {
+  tailscale_cli serve --bg --https="$ARTIFACTS_PUBLIC_APP_PORT" "http://127.0.0.1:$ARTIFACTS_APP_PORT" >/dev/null \
+    && tailscale_cli serve --bg --https="$ARTIFACTS_PUBLIC_CONTENT_PORT" "http://127.0.0.1:$ARTIFACTS_CONTENT_PORT" >/dev/null \
+    || fail "아티팩트용 Tailscale Serve를 켜지 못했어요."
+}
+
+artifacts_serve_off() {
+  tailscale_cli serve --https="$ARTIFACTS_PUBLIC_APP_PORT" off >/dev/null 2>&1 || true
+  tailscale_cli serve --https="$ARTIFACTS_PUBLIC_CONTENT_PORT" off >/dev/null 2>&1 || true
+}
+
+artifacts_build() {
+  [[ $FROM_SOURCE == 1 ]] || return 0
+  command -v bun >/dev/null 2>&1 || fail "아티팩트 화면을 빌드하려면 bun이 필요해요: https://bun.sh"
+  say "아티팩트 화면을 빌드합니다"
+  (cd "$ARTIFACTS_ROOT" && bun install --silent && bun run --silent build >/dev/null 2>&1) \
+    || fail "아티팩트 화면을 빌드하지 못했어요. artifacts 폴더에서 bun run build 로 오류를 보세요."
+}
+
+artifacts_status() {
+  if ! artifacts_enabled; then say "아티팩트: 꺼짐"; return 1; fi
+  if curl -fsS -m 2 "http://127.0.0.1:$ARTIFACTS_APP_PORT/api/config" >/dev/null 2>&1; then
+    say "아티팩트: 실행 중"
+    say "주소: $(artifacts_url)"
+    say "데이터: $ARTIFACTS_DATA"
+  else
+    say "아티팩트: 켜져 있지만 응답이 없어요. rexweb logs 로 로그를 보세요"
+    return 1
+  fi
+}
+
+# Restarts the gateway with the current settings, if it is installed.
+reload_gateway() {
+  [[ -f $PLIST ]] || return 0
+  write_plist
+  if loaded $LABEL; then launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true; sleep 1; fi
+  launchctl bootstrap "$DOMAIN" "$PLIST"
+}
+
+wait_artifacts() {
+  local i
+  for i in {1..20}; do
+    curl -fsS -m 2 "http://127.0.0.1:$ARTIFACTS_APP_PORT/api/config" >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+
+cmd_artifacts() {
+  case ${1:-status} in
+    install)
+      [[ -f $PLIST ]] || fail "먼저 rexweb install 을 실행하세요"
+      command -v python3 >/dev/null 2>&1 || say "참고: artifact 명령은 python3가 필요해요. xcode-select --install 로 설치하세요."
+      artifacts_build
+      mkdir -p "$ARTIFACTS_DATA"
+      config_set REXWEB_ARTIFACTS 1
+      artifacts_links
+      reload_gateway
+      artifacts_serve_on
+      wait_artifacts || fail "아티팩트 서버가 응답하지 않아요. rexweb logs 로 로그를 보세요"
+      artifacts_status
+      say "에이전트는 artifact-server, artifact-interview 스킬과 artifact 명령으로 결과물을 올려요."
+      ;;
+    uninstall)
+      config_set REXWEB_ARTIFACTS 0
+      artifacts_unlink
+      artifacts_serve_off
+      reload_gateway
+      say "아티팩트를 껐어요. 올린 아티팩트는 남겨 두었어요: $ARTIFACTS_DATA"
+      ;;
+    status) artifacts_status ;;
+    url) artifacts_url ;;
+    *) say "사용법: rexweb artifacts install|status|url|uninstall"; return 1 ;;
+  esac
+}
+
 # Runs the gateway in this terminal, not in the background. For debugging.
 cmd_run() {
   set -a
   source "$CONFIG"
   set +a
   export REXWEB_WEB_DIR=$ROOT/web REXWEB_UPLOAD_DIR=$UPLOADS REXWEB_LISTEN=127.0.0.1:$LOCAL_PORT
+  if artifacts_enabled; then
+    export REXWEB_ARTIFACTS_DATA=$ARTIFACTS_DATA REXWEB_ARTIFACTS_PUBLIC_HOST=$(tailnet_name) \
+      REXWEB_ARTIFACTS_APP_PORT=$ARTIFACTS_APP_PORT REXWEB_ARTIFACTS_CONTENT_PORT=$ARTIFACTS_CONTENT_PORT \
+      REXWEB_ARTIFACTS_PUBLIC_APP_PORT=$ARTIFACTS_PUBLIC_APP_PORT REXWEB_ARTIFACTS_PUBLIC_CONTENT_PORT=$ARTIFACTS_PUBLIC_CONTENT_PORT \
+      REXWEB_ARTIFACTS_WEB_DIST=$ARTIFACTS_ROOT/web/dist REXWEB_ARTIFACTS_TOOLBAR=$ARTIFACTS_ROOT/toolbar/toolbar.js
+  fi
   exec "$BIN"
 }
 
@@ -409,11 +617,16 @@ cmd_help() {
   screen <명령>
              Mac 화면 도우미를 다룹니다 (선택 기능). 명령은
              install, start, stop, restart, status, logs, uninstall 입니다
+  artifacts <명령>
+             아티팩트 서버를 다룹니다 (선택 기능). 에이전트가 올린 문서와
+             시안을 폰에서 보고 댓글을 답니다. 명령은
+             install, status, url, uninstall 입니다
 EOF
 }
 
 case ${1:-help} in
   start|stop|restart|status|logs|install|uninstall|run|help|doctor|url|update) "cmd_$1" ;;
   screen) shift; cmd_screen "$@" ;;
+  artifacts) shift; cmd_artifacts "$@" ;;
   *) cmd_help; exit 1 ;;
 esac

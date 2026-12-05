@@ -1,0 +1,120 @@
+/* Numbered pin of a comment thread. The Markdown viewer and the image viewer share it. */
+
+.av-pin {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: var(--spacing-6);
+  height: var(--spacing-6);
+  margin: 0;
+  padding: 0 var(--spacing-1);
+  /* The same blue as the pin number in the comment list and the pins of the PDF viewer. */
+  border: var(--focus-outline-width) solid var(--color-on-info);
+  border-radius: var(--radius-full);
+  background: var(--color-info);
+  color: var(--color-on-info);
+  box-shadow: var(--shadow-low);
+  font-family: var(--font-family-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+/* A larger touch target than the circle itself. */
+.av-pin::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--spacing-2) * -1);
+  border-radius: var(--radius-full);
+}
+
+.av-pin:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.av-pin[data-status='resolved'] {
+  background: var(--color-background-surface);
+  border-color: var(--color-border-emphasized);
+  color: var(--color-text-secondary);
+}
+
+/* The anchor was written on another version and its text is gone. The spot is a guess. */
+.av-pin[data-approximate='true'] {
+  border-style: dashed;
+  background: var(--color-background-surface);
+  border-color: var(--color-info);
+  color: var(--color-text-info);
+}
+
+.av-pin[data-selected='true'] {
+  z-index: 2;
+  box-shadow:
+    0 0 0 var(--spacing-1) var(--color-info-muted),
+    var(--shadow-med);
+}
+
+.av-pin[data-draft='true'] {
+  z-index: 2;
+  background: var(--color-background-surface);
+  border: var(--focus-outline-width) dashed var(--color-accent);
+  color: var(--color-text-accent);
+  font-size: var(--font-size-base);
+  cursor: default;
+  animation: av-pin-pulse var(--duration-slow) var(--ease-standard) 3;
+}
+
+@keyframes av-pin-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--color-accent-muted);
+  }
+  100% {
+    box-shadow: 0 0 0 var(--spacing-3) transparent;
+  }
+}
+
+@media (hover: hover) {
+  .av-pin:not([data-draft='true']):hover {
+    box-shadow:
+      0 0 0 var(--spacing-1) var(--color-accent-muted),
+      var(--shadow-med);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .av-pin {
+    transition: none;
+  }
+
+  .av-pin[data-draft='true'] {
+    animation: none;
+  }
+}
+
+/*
+ * Extra room below the content while a thread or a draft is open.
+ * On a phone the comment sheet covers the lower part of the screen.
+ * With this room the last block or pin can still scroll up into the visible part.
+ */
+.av-sheet-space {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .av-sheet-space {
+    display: block;
+    height: 60vh;
+    height: 60dvh;
+  }
+}

@@ -1,0 +1,480 @@
+/*
+ * Styles of the Markdown viewer. Everything sits under .md-doc.
+ * Colors, spacing, radius, and fonts come from Astryx tokens, so dark mode and themes keep working.
+ */
+
+.md-doc {
+  /* Reading size: one step above the 14 px app text. */
+  --md-font-size: calc(var(--font-size-base) * 8 / 7);
+  --md-leading: 1.75;
+  /* The right gutter is the lane of the pins. */
+  --md-gutter-start: var(--spacing-4);
+  --md-gutter-end: var(--spacing-8);
+
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  padding-block: var(--spacing-5) var(--spacing-10);
+  padding-inline: var(--md-gutter-start) var(--md-gutter-end);
+}
+
+@media (min-width: 768px) {
+  .md-doc {
+    --md-gutter-start: var(--spacing-8);
+  }
+}
+
+.md-pin {
+  inset-inline-end: var(--spacing-1);
+}
+
+/* ---------- Typography ---------- */
+
+.md-body {
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
+  font-size: var(--md-font-size);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--md-leading);
+  /* Korean breaks between words, not inside them. A long URL or path may still break anywhere. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.md-body :where(h1, h2, h3, h4, h5, h6, p, ul, ol, pre, blockquote, figure, table, details) {
+  margin-block: 0;
+}
+
+/* The app reset gives p the 14 px app text. Inside the document a paragraph follows the reading size. */
+.md-body :where(p) {
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.md-body > * + * {
+  margin-block-start: var(--spacing-4);
+}
+
+.md-body :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-heading);
+  font-weight: var(--font-weight-semibold);
+  text-wrap: balance;
+  scroll-margin-top: var(--spacing-4);
+}
+
+.md-body h1 {
+  font-size: var(--font-size-2xl);
+  line-height: 1.35;
+  font-weight: var(--font-weight-bold);
+}
+
+.md-body h2 {
+  padding-block-end: var(--spacing-2);
+  border-block-end: var(--border-width) solid var(--color-border);
+  font-size: var(--font-size-xl);
+  line-height: 1.4;
+}
+
+.md-body h3 {
+  font-size: var(--font-size-lg);
+  line-height: 1.45;
+}
+
+.md-body h4 {
+  font-size: var(--md-font-size);
+  line-height: 1.5;
+}
+
+.md-body :is(h5, h6) {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+}
+
+.md-body > * + h1,
+.md-body > * + h2 {
+  margin-block-start: var(--spacing-10);
+}
+
+.md-body > * + :is(h3, h4, h5, h6) {
+  margin-block-start: var(--spacing-6);
+}
+
+.md-body > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-block-start: var(--spacing-3);
+}
+
+.md-body :is(li, blockquote, td, details) > * + * {
+  margin-block-start: var(--spacing-2);
+}
+
+.md-body a {
+  color: var(--color-text-accent);
+  text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.2em;
+}
+
+.md-body strong,
+.md-body b {
+  font-weight: var(--font-weight-bold);
+}
+
+.md-body del,
+.md-body s {
+  color: var(--color-text-secondary);
+}
+
+.md-body mark {
+  padding-inline: var(--spacing-0-5);
+  border-radius: var(--radius-inner);
+  background: var(--color-warning-muted);
+  color: inherit;
+}
+
+.md-body img,
+.md-body video {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-inner);
+  vertical-align: middle;
+}
+
+.md-body hr {
+  height: var(--spacing-4);
+  margin-block: var(--spacing-6);
+  border: 0;
+  background: linear-gradient(var(--color-border-emphasized), var(--color-border-emphasized)) center / 100%
+    var(--border-width) no-repeat;
+}
+
+/* ---------- Lists ---------- */
+
+.md-body :is(ul, ol) {
+  padding-inline-start: var(--spacing-6);
+}
+
+.md-body ul {
+  list-style: disc;
+}
+
+.md-body ul ul {
+  list-style: circle;
+}
+
+.md-body ol {
+  list-style: decimal;
+}
+
+.md-body li + li {
+  margin-block-start: var(--spacing-0-5);
+}
+
+.md-body li > :is(ul, ol) {
+  margin-block-start: var(--spacing-1);
+}
+
+.md-body li::marker {
+  color: var(--color-text-secondary);
+}
+
+.md-body li.md-task {
+  list-style: none;
+  /* The checkbox takes the place of the bullet. */
+  margin-inline-start: calc(var(--spacing-5) * -1);
+}
+
+.md-body li.md-task input[type='checkbox'] {
+  width: 1em;
+  height: 1em;
+  margin: 0 var(--spacing-1) 0 0;
+  vertical-align: -0.125em;
+  accent-color: var(--color-accent);
+  appearance: auto;
+  -webkit-appearance: auto;
+}
+
+/* ---------- Quotes and details ---------- */
+
+.md-body blockquote {
+  margin-inline: 0;
+  padding-block: var(--spacing-1);
+  padding-inline: var(--spacing-4) var(--spacing-2);
+  border-inline-start: calc(var(--border-width) * 3) solid var(--color-border-emphasized);
+  color: var(--color-text-secondary);
+}
+
+.md-body details {
+  padding: var(--spacing-2) var(--spacing-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+}
+
+.md-body summary {
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+/* ---------- Code ---------- */
+
+.md-body :is(code, kbd, samp) {
+  font-family: var(--font-family-code);
+  font-size: 0.875em;
+  word-break: normal;
+}
+
+.md-body :not(pre) > code {
+  padding: 0.125em 0.375em;
+  border-radius: var(--radius-inner);
+  background: var(--color-background-muted);
+}
+
+.md-body kbd {
+  padding: 0.125em 0.375em;
+  border: var(--border-width) solid var(--color-border-emphasized);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-surface);
+}
+
+/* A long line scrolls sideways inside the block. The page never scrolls sideways. */
+.md-body pre {
+  max-width: 100%;
+  padding: var(--spacing-3) var(--spacing-4);
+  overflow-x: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-syntax-background);
+  color: var(--color-syntax-variable);
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-base);
+  line-height: 1.6;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  tab-size: 2;
+  -webkit-overflow-scrolling: touch;
+}
+
+.md-body pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+.md-body .hljs-comment,
+.md-body .hljs-quote {
+  color: var(--color-syntax-comment);
+  font-style: italic;
+}
+
+.md-body .hljs-keyword,
+.md-body .hljs-selector-tag,
+.md-body .hljs-doctag,
+.md-body .hljs-section {
+  color: var(--color-syntax-keyword);
+}
+
+.md-body .hljs-string,
+.md-body .hljs-regexp,
+.md-body .hljs-char.escape_,
+.md-body .hljs-template-tag {
+  color: var(--color-syntax-string);
+}
+
+.md-body .hljs-number {
+  color: var(--color-syntax-number);
+}
+
+.md-body .hljs-literal,
+.md-body .hljs-symbol,
+.md-body .hljs-bullet,
+.md-body .hljs-link {
+  color: var(--color-syntax-constant);
+}
+
+.md-body .hljs-title,
+.md-body .hljs-title.function_ {
+  color: var(--color-syntax-function);
+}
+
+.md-body .hljs-type,
+.md-body .hljs-built_in,
+.md-body .hljs-title.class_,
+.md-body .hljs-selector-class,
+.md-body .hljs-selector-id {
+  color: var(--color-syntax-type);
+}
+
+.md-body .hljs-variable,
+.md-body .hljs-template-variable,
+.md-body .hljs-params {
+  color: var(--color-syntax-variable);
+}
+
+.md-body .hljs-operator {
+  color: var(--color-syntax-operator);
+}
+
+.md-body .hljs-name,
+.md-body .hljs-selector-pseudo {
+  color: var(--color-syntax-tag);
+}
+
+.md-body .hljs-attr,
+.md-body .hljs-attribute,
+.md-body .hljs-selector-attr {
+  color: var(--color-syntax-attribute);
+}
+
+.md-body .hljs-property {
+  color: var(--color-syntax-property);
+}
+
+.md-body .hljs-punctuation,
+.md-body .hljs-tag,
+.md-body .hljs-meta {
+  color: var(--color-syntax-punctuation);
+}
+
+.md-body .hljs-addition {
+  background: var(--color-syntax-added);
+  color: var(--color-syntax-added-marker);
+}
+
+.md-body .hljs-deletion {
+  background: var(--color-syntax-removed);
+  color: var(--color-syntax-removed-marker);
+}
+
+.md-body .hljs-emphasis {
+  font-style: italic;
+}
+
+.md-body .hljs-strong {
+  font-weight: var(--font-weight-bold);
+}
+
+/* ---------- Tables ---------- */
+
+/* A wide table scrolls sideways inside this box. */
+.md-body .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+  -webkit-overflow-scrolling: touch;
+}
+
+/*
+ * A table takes the width its text wants, up to a readable cap, and the box scrolls.
+ * Without the cap a long cell would make one very long line.
+ * Without max-content the columns would shrink until each cell holds one word per line.
+ */
+.md-body table {
+  width: max-content;
+  min-width: 100%;
+  max-width: max(100%, 44rem);
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: 0.9375em;
+  line-height: 1.6;
+}
+
+.md-body :is(th, td) {
+  padding: var(--spacing-2) var(--spacing-3);
+  border-block-end: var(--border-width) solid var(--color-border);
+  border-inline-end: var(--border-width) solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+  /* "anywhere" would let a column shrink until it splits a word such as "Markdown". */
+  overflow-wrap: break-word;
+}
+
+.md-body :is(th, td):last-child {
+  border-inline-end: 0;
+}
+
+.md-body tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+.md-body th {
+  background: var(--color-background-muted);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.md-body :is(th, td).md-align-center {
+  text-align: center;
+}
+
+.md-body :is(th, td).md-align-right {
+  text-align: end;
+}
+
+/* ---------- Pins and comment mode ---------- */
+
+.md-doc[data-comment-mode='true'] .md-body {
+  cursor: copy;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.md-doc[data-comment-mode='true'] .md-body :is(a, summary) {
+  cursor: inherit;
+}
+
+/* The block under the pointer or the finger in comment mode. */
+.md-body .md-hot,
+.md-body .md-draft {
+  border-radius: var(--radius-inner);
+  outline: var(--focus-outline-width) solid var(--color-accent);
+  outline-offset: var(--spacing-0-5);
+  background-color: var(--color-accent-muted);
+}
+
+.md-body .md-draft {
+  outline-style: dashed;
+}
+
+/* The block of the selected thread. */
+.md-body .md-selected {
+  border-radius: var(--radius-inner);
+  background-color: var(--color-accent-muted);
+  box-shadow: 0 0 0 var(--spacing-1) var(--color-accent-muted);
+}
+
+.md-body :is(pre, details, .md-table-wrap > table):is(.md-hot, .md-draft, .md-selected) {
+  border-radius: var(--radius-element);
+}
+
+/* A table row cannot draw an outline in every browser. Its cells carry the mark. */
+.md-body tr:is(.md-hot, .md-draft, .md-selected) {
+  outline: none;
+  box-shadow: none;
+  background: none;
+}
+
+.md-body tr:is(.md-hot, .md-draft, .md-selected) > * {
+  background-color: var(--color-accent-muted);
+}
+
+.md-body tr:is(.md-hot, .md-draft) > * {
+  box-shadow:
+    inset 0 var(--focus-outline-width) 0 var(--color-accent),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 var(--color-accent);
+}

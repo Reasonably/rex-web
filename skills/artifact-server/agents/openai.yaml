@@ -1,0 +1,4 @@
+interface:
+  display_name: "아티팩트 서버"
+  short_description: "결과물을 tailnet 서버에 올리고 사용자의 댓글과 폼 답변을 기다려 반영"
+  default_prompt: "$artifact-server로 이번에 만든 문서와 시안을 아티팩트 서버에 올리고 휴대폰에서 열 주소를 알려줘."

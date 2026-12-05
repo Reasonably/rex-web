@@ -34,20 +34,22 @@ tailscale status --json 2>/dev/null | plutil -extract Self.DNSName raw -o - - \
 | `이름.tailXXXX.ts.net.` | Tailscale에 로그인됨 | 다음으로 갑니다 |
 | 오류 | Tailscale이 없거나 로그아웃 | 사용자에게 Tailscale 설치와 로그인을 부탁합니다 |
 
-## 2. Mac 화면 기능을 쓸지 묻습니다
+## 2. 선택 기능을 쓸지 묻습니다
 
-사용자에게 묻습니다: "폰에서 Mac 화면을 보고 클릭하는 기능도 설치할까요? macOS 권한 두 개를 직접 켜야 합니다."
+사용자에게 두 가지를 묻습니다.
 
-- 쓴다고 하면 3단계에서 `--screen`을 씁니다.
-- 안 쓴다고 하면 `--no-screen`을 씁니다.
+1. "에이전트가 만든 문서와 시안을 폰에서 보고 댓글을 다는 아티팩트 기능도 켤까요?"
+   - 쓴다고 하면 3단계에서 `--artifacts`를 씁니다. 안 쓴다고 하면 `--no-artifacts`를 씁니다.
+2. "폰에서 Mac 화면을 보고 클릭하는 기능도 설치할까요? macOS 권한 두 개를 직접 켜야 합니다."
+   - 쓴다고 하면 3단계에서 `--screen`을 씁니다. 안 쓴다고 하면 `--no-screen`을 씁니다.
 
 ## 3. 설치합니다
 
 ```sh
-curl -fsSL https://github.com/Reasonably/rex-web/releases/latest/download/install.sh | zsh -s -- --no-screen
+curl -fsSL https://github.com/Reasonably/rex-web/releases/latest/download/install.sh | zsh -s -- --no-artifacts --no-screen
 ```
 
-화면 기능을 쓰면 `--no-screen` 대신 `--screen`을 씁니다.
+2단계의 답에 따라 `--artifacts`, `--screen`으로 바꿉니다.
 
 출력의 끝에 "다 됐어요"와 주소가 나오면 성공입니다.
 
@@ -66,6 +68,7 @@ curl -fsSL https://github.com/Reasonably/rex-web/releases/latest/download/instal
 ```
 
 `[없음]`이 "선택 기능" 위에 하나라도 있으면 그 항목을 고칩니다.
+아티팩트를 켰다면 `~/.local/bin/artifact status`도 실행합니다. "서버가 응답해요"가 나오면 성공입니다.
 `rexweb logs`로 게이트웨이 로그를 볼 수 있습니다. 로그는 `~/Library/Logs/rex-web/gateway.log`에 있습니다.
 
 ## 5. 화면 기능의 권한 (화면 기능을 설치했을 때만)
@@ -92,7 +95,7 @@ tail -n 5 ~/Library/Logs/rex-web/screen.log
 
 아래 내용을 전합니다.
 
-1. 주소: `~/.local/bin/rexweb url`의 출력
+1. 주소: `~/.local/bin/rexweb url`의 출력. 아티팩트를 켰다면 `~/.local/bin/rexweb artifacts url`의 출력도 전합니다.
 2. 폰에서 Tailscale을 켜고 그 주소를 Safari로 엽니다.
 3. 공유 메뉴의 「홈 화면에 추가」로 앱처럼 씁니다.
 4. 관리 명령은 `rexweb help`로 봅니다. `~/.local/bin`이 PATH에 없으면 전체 경로로 씁니다.

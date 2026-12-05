@@ -6,7 +6,10 @@
 # Options (after "zsh -s --"):
 #   --screen     also install the Mac screen helper (asks for macOS permissions)
 #   --no-screen  do not ask about the screen helper
-#   --update     update an installed copy; keeps the screen helper if it is installed
+#   --artifacts     also turn on artifacts (agents publish documents and designs
+#                   for you to review and comment on from the phone)
+#   --no-artifacts  do not ask about artifacts
+#   --update     update an installed copy; keeps the optional parts that are on
 #
 # Settings (environment):
 #   REXWEB_PREFIX    where the programs go
@@ -20,11 +23,14 @@ PREFIX=${REXWEB_PREFIX:-$HOME/Library/Application Support/rex-web/app}
 ASSET=rex-web-macos-arm64.tar.gz
 
 screen=ask
+artifacts=ask
 update=0
 for arg in "$@"; do
   case $arg in
     --screen) screen=yes ;;
     --no-screen) screen=no ;;
+    --artifacts) artifacts=yes ;;
+    --no-artifacts) artifacts=no ;;
     --update) update=1 ;;
     *) print -r -- "모르는 옵션이에요: $arg" >&2; exit 2 ;;
   esac
@@ -61,17 +67,33 @@ say "설치한 버전: $(cat "$PREFIX/VERSION" 2>/dev/null || echo 알 수 없�
 
 "$PREFIX/bin/rexweb" install
 
+# ask <question>: yes or no from the person at the terminal. No terminal: no.
+ask() {
+  local reply
+  [[ -r /dev/tty ]] && [[ -t 1 ]] || { print no; return; }
+  print -n "$1 [y/N] " > /dev/tty
+  read -r reply < /dev/tty || reply=
+  [[ $reply == [yY]* ]] && print yes || print no
+}
+
+# Artifacts are optional. An update keeps what was chosen before
+# ("rexweb install" reads it from the config).
+if [[ $artifacts == ask && $update == 0 ]]; then
+  artifacts=$(ask "에이전트가 만든 문서와 시안을 폰에서 보고 댓글을 다는 아티팩트 기능도 켤까요?")
+fi
+if [[ $artifacts == yes ]]; then
+  "$PREFIX/bin/rexweb" artifacts install
+elif [[ $artifacts == no ]] && [[ $update == 1 ]]; then
+  "$PREFIX/bin/rexweb" artifacts uninstall
+fi
+
 # The screen helper is optional: it needs Screen Recording and
 # Accessibility, which only a person at the Mac can turn on.
 if [[ $screen == ask ]]; then
   if [[ $update == 1 ]]; then
     [[ -f $HOME/Library/LaunchAgents/com.morirang.rexwebscreen.plist ]] && screen=yes || screen=no
-  elif [[ -r /dev/tty ]] && [[ -t 1 ]]; then
-    print -n "Mac 화면 보기와 조작 기능도 설치할까요? macOS 권한 두 개를 켜야 해요. [y/N] "
-    read -r reply < /dev/tty || reply=
-    [[ $reply == [yY]* ]] && screen=yes || screen=no
   else
-    screen=no
+    screen=$(ask "Mac 화면 보기와 조작 기능도 설치할까요? macOS 권한 두 개를 켜야 해요.")
   fi
 fi
 if [[ $screen == yes ]]; then
@@ -83,4 +105,5 @@ say "다 됐어요. 폰에서 Tailscale을 켜고 아래 주소를 여세요:"
 say "  $("$PREFIX/bin/rexweb" url)"
 say "Safari의 공유 메뉴에서 「홈 화면에 추가」를 누르면 앱처럼 써요."
 [[ $screen == no ]] && say "Mac 화면 기능은 나중에 rexweb screen install 로 더할 수 있어요."
+[[ $artifacts == no ]] && say "아티팩트 기능은 나중에 rexweb artifacts install 로 켤 수 있어요."
 exit 0

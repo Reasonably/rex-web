@@ -1,0 +1,90 @@
+/* Styles of the image viewer. Pins sit over the image in percent, so they keep their place at every size. */
+
+.iv-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-inline: auto;
+  line-height: 0;
+}
+
+/* The whole image is one button: it opens the image larger, or it takes a pin in comment mode. */
+.iv-hit {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.iv-hit:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.iv-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* A thin edge, so a white screenshot stands out from a white page. */
+  box-shadow: 0 0 0 var(--border-width) var(--color-border);
+  background: var(--color-background-muted);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.iv-frame[data-loaded='false'] .iv-image {
+  min-height: var(--spacing-12);
+}
+
+.iv-frame[data-comment-mode='true'] .iv-hit {
+  cursor: crosshair;
+}
+
+.iv-frame[data-comment-mode='true'] .iv-image {
+  -webkit-touch-callout: none;
+}
+
+.iv-frame[data-comment-mode='true'] .iv-hit:active .iv-image {
+  box-shadow: 0 0 0 var(--focus-outline-width) var(--color-accent);
+}
+
+@media (hover: hover) {
+  .iv-frame[data-comment-mode='true'] .iv-hit:hover .iv-image {
+    box-shadow: 0 0 0 var(--focus-outline-width) var(--color-accent);
+  }
+}
+
+/* The pin sits on its point in percent of the image box. */
+.iv-pin {
+  transform: translate(-50%, -50%);
+}
+
+.iv-pin[data-selected='true'] {
+  transform: translate(-50%, -50%) scale(1.25);
+}
+
+/* Two rings in opposite colors, so the pin stands out on a light image and on a dark one. */
+.av-pin.iv-pin:not([data-draft='true']) {
+  border-width: calc(var(--border-width) * 2);
+  box-shadow:
+    0 0 0 var(--border-width) var(--color-accent),
+    var(--shadow-med);
+}
+
+.av-pin.iv-pin[data-status='resolved'] {
+  box-shadow:
+    0 0 0 var(--border-width) var(--color-border-emphasized),
+    var(--shadow-med);
+}
+
+.av-pin.iv-pin[data-selected='true'] {
+  box-shadow:
+    0 0 0 var(--border-width) var(--color-accent),
+    0 0 0 var(--spacing-1) var(--color-accent-muted),
+    var(--shadow-med);
+}

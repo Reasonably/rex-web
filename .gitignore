@@ -4,3 +4,4 @@ node_modules/
 screen/target/
 dist/
 private/
+artifacts/web/dist/

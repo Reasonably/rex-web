@@ -40,3 +40,21 @@ License: MIT.
 The gateway and the screen helper link Rust crates from crates.io. Their
 licenses are listed in `gateway/Cargo.lock` and `screen/Cargo.lock` by name
 and version; most are MIT or Apache-2.0.
+
+## Artifacts web app
+
+The release includes the built artifacts web app (`artifacts/web/dist`). It
+bundles these npm packages. Their full license texts are in each package on
+npm and in their source repositories.
+
+| Package | License |
+| --- | --- |
+| react, react-dom | MIT |
+| react-router-dom | MIT |
+| @astryxdesign/core, @astryxdesign/theme-neutral | MIT |
+| @stylexjs/stylex | MIT |
+| markdown-it | MIT |
+| qrcode | MIT |
+| highlight.js | BSD-3-Clause |
+| pdfjs-dist | Apache-2.0 |
+| dompurify | MPL-2.0 or Apache-2.0 (used under Apache-2.0) |

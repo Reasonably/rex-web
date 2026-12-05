@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>온보딩 시안 A</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; color: #1b1f24; background: #f5f6f8; }
+  /* A page rule that would hit an unprotected toolbar. */
+  div { letter-spacing: 0; }
+  button { font: inherit; }
+  .top { position: fixed; top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #fff; border-bottom: 1px solid #e3e6ea; z-index: 50; }
+  .top h1 { font-size: 17px; margin: 0; flex: 1; }
+  .icon-btn { width: 40px; height: 40px; border: 0; border-radius: 10px; background: #eef0f3; display: grid; place-items: center; cursor: pointer; }
+  .icon-btn svg { width: 20px; height: 20px; }
+  main { max-width: 760px; margin: 0 auto; padding: 72px 16px 120px; }
+  .hero { padding: 28px 20px; border-radius: 18px; background: linear-gradient(135deg, #3b5bdb, #7048e8); color: #fff; }
+  .hero h2 { margin: 0 0 6px; font-size: 24px; line-height: 1.3; }
+  .hero p { margin: 0 0 16px; opacity: .9; }
+  .hero .cta { padding: 12px 18px; border-radius: 12px; border: 0; background: #fff; color: #3b5bdb; font-weight: 700; cursor: pointer; }
+  section { margin-top: 28px; }
+  section > h3 { font-size: 18px; margin: 0 0 12px; }
+  .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .card { padding: 16px; border-radius: 14px; background: #fff; border: 1px solid #e3e6ea; }
+  .card h4 { margin: 0 0 4px; font-size: 16px; }
+  .card p { margin: 0 0 12px; color: #5c6570; font-size: 14px; }
+  .card .row { display: flex; align-items: center; justify-content: space-between; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #e7f5ff; color: #1971c2; font-size: 12px; font-weight: 600; }
+  .card button { padding: 8px 12px; border-radius: 10px; border: 1px solid #ced4da; background: #fff; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .card button svg { width: 14px; height: 14px; }
+  .divider { height: 1px; background: #dde1e6; margin: 20px 0; }
+  .scroller { height: 200px; overflow: auto; border: 1px solid #e3e6ea; border-radius: 14px; background: #fff; }
+  .scroller li { padding: 12px 16px; border-bottom: 1px solid #f0f2f4; list-style: none; }
+  .scroller ul { margin: 0; padding: 0; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tabs button { padding: 8px 14px; border-radius: 999px; border: 1px solid #ced4da; background: #fff; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: #1b1f24; color: #fff; border-color: #1b1f24; }
+  .tabpanel { padding: 16px; border-radius: 14px; background: #fff; border: 1px solid #e3e6ea; }
+  form { display: grid; gap: 10px; padding: 16px; border-radius: 14px; background: #fff; border: 1px solid #e3e6ea; }
+  input, select { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid #ced4da; width: 100%; }
+  .chart { width: 100%; height: auto; background: #fff; border: 1px solid #e3e6ea; border-radius: 14px; }
+  .notice { padding: 14px 16px; border-radius: 14px; background: #fff3bf; border: 1px solid #ffe066; }
+  .filler p { color: #4a525b; }
+  footer { margin-top: 40px; padding: 20px 0; color: #868e96; font-size: 13px; text-align: right; }
+  #counter { font-weight: 700; }
+  a { color: #3b5bdb; }
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="icon-btn" id="menu-btn" aria-label="메뉴 열기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <h1>온보딩 시안 A</h1>
+  <button class="icon-btn" aria-label="검색">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+  </button>
+</header>
+
+<main>
+  <!--v2:start-->
+  <div class="notice">버전 2에서 이 안내를 추가했어요. 가입 단계가 세 단계로 줄었어요.</div>
+  <div class="divider"></div>
+  <!--v2:end-->
+
+  <div class="hero">
+    <h2>세 단계로 끝나는 가입</h2>
+    <p>이름과 전화번호만 넣으면 바로 시작해요.</p>
+    <button class="cta" id="start">지금 시작하기</button>
+  </div>
+
+  <section>
+    <h3>주요 기능</h3>
+    <div class="cards">
+      <div class="card">
+        <h4>빠른 등록</h4>
+        <p>사진 한 장으로 <b>정보를 채워요</b>. 직접 입력할 필요가 없어요.</p>
+        <div class="row"><span class="tag">신규</span>
+          <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>자세히</span></button>
+        </div>
+      </div>
+      <div class="card">
+        <h4>알림 설정</h4>
+        <p>필요한 알림만 골라서 받아요.</p>
+        <div class="row"><span class="tag">개선</span>
+          <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>자세히</span></button>
+        </div>
+      </div>
+      <div class="card">
+        <h4>가족 초대</h4>
+        <p>링크 하나로 가족을 초대해요.</p>
+        <div class="row"><span class="tag">예정</span>
+          <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>자세히</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h3>눌러도 반응하면 안 되는 것</h3>
+    <p>댓글 모드에서는 아래 링크와 버튼이 동작하지 않아야 해요.</p>
+    <p><a id="detail-link" href="pages/detail.html">상세 화면으로 가기</a></p>
+    <p><button id="count-btn">횟수 올리기</button> 누른 횟수: <span id="counter">0</span></p>
+    <p><span id="touch-zone" style="display:inline-block;padding:10px 14px;border-radius:10px;background:#e9ecef">터치 이벤트 영역: <span id="touch-count">0</span></span></p>
+  </section>
+
+  <section>
+    <h3>안쪽에서 스크롤되는 목록</h3>
+    <div class="scroller" id="scroller">
+      <ul>
+        <li>항목 1</li><li>항목 2</li><li>항목 3</li><li>항목 4</li><li>항목 5</li>
+        <li>항목 6</li><li>항목 7</li><li>항목 8</li><li>항목 9</li><li>항목 10</li>
+        <li>항목 11</li><li>항목 12</li><li>항목 13</li><li>항목 14</li><li>항목 15</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h3>탭</h3>
+    <div class="tabs">
+      <button id="tab-a" aria-selected="true">요금제</button>
+      <button id="tab-b" aria-selected="false">자주 묻는 질문</button>
+    </div>
+    <div class="tabpanel" id="panel-a"><p>기본 요금제는 무료예요. 가족 요금제는 한 달에 4,900원이에요.</p></div>
+    <div class="tabpanel" id="panel-b" hidden><p>해지는 설정 화면에서 바로 할 수 있어요.</p></div>
+  </section>
+
+  <section>
+    <h3>주간 가입자</h3>
+    <svg class="chart" viewBox="0 0 320 160" role="img" aria-label="주간 가입자 막대 그래프">
+      <g fill="#5c7cfa">
+        <rect x="20" y="90" width="30" height="50"/><rect x="65" y="70" width="30" height="70"/>
+        <rect x="110" y="50" width="30" height="90"/><rect x="155" y="80" width="30" height="60"/>
+        <rect x="200" y="30" width="30" height="110"/><rect x="245" y="60" width="30" height="80"/>
+      </g>
+      <text x="20" y="155" font-size="10" fill="#868e96">월</text>
+      <text x="200" y="155" font-size="10" fill="#868e96">금</text>
+    </svg>
+  </section>
+
+  <section>
+    <h3>가입 양식</h3>
+    <form id="form" onsubmit="return false">
+      <input id="name" placeholder="이름">
+      <input id="phone" placeholder="전화번호" inputmode="tel">
+      <select id="plan"><option>기본 요금제</option><option>가족 요금제</option></select>
+    </form>
+  </section>
+
+  <section class="filler">
+    <h3>설명</h3>
+    <p>이 문단은 페이지를 길게 만들어요. 핀이 스크롤을 따라 움직이는지 확인해요.</p>
+    <p>가입 화면은 한 손으로 쓸 수 있게 만들었어요. 주요 버튼은 화면 아래쪽에 있어요.</p>
+    <p>입력 칸은 세 개예요. 이름, 전화번호, 요금제 순서로 물어요.</p>
+    <p>오류 문구는 입력 칸 바로 아래에 나와요. 빨간색과 아이콘을 함께 써요.</p>
+    <p>마지막 단계에서 약관을 한 번에 동의할 수 있어요.</p>
+    <p>가입을 마치면 첫 화면으로 가요. 환영 문구는 3초 동안 보여요.</p>
+    <p>이 문단도 길이를 채워요. 아래에 더 있어요.</p>
+    <p>화면 폭이 넓으면 카드가 여러 줄로 놓여요.</p>
+    <p>화면 폭이 좁으면 카드가 한 줄에 하나씩 놓여요.</p>
+    <p id="last-p">여기가 본문의 마지막 문단이에요.</p>
+  </section>
+
+  <footer>문서의 끝이에요</footer>
+</main>
+
+<script>
+  // Counters that show whether page handlers ran.
+  window.__hits = { click: 0, touch: 0, docClick: 0, pointerdown: 0 };
+  document.getElementById('count-btn').addEventListener('click', function () {
+    window.__hits.click += 1;
+    document.getElementById('counter').textContent = String(window.__hits.click);
+  });
+  document.getElementById('touch-zone').addEventListener('touchend', function () {
+    window.__hits.touch += 1;
+    document.getElementById('touch-count').textContent = String(window.__hits.touch);
+  });
+  document.addEventListener('click', function () { window.__hits.docClick += 1; });
+  document.addEventListener('pointerdown', function () { window.__hits.pointerdown += 1; });
+  function tab(a) {
+    document.getElementById('tab-a').setAttribute('aria-selected', String(a));
+    document.getElementById('tab-b').setAttribute('aria-selected', String(!a));
+    document.getElementById('panel-a').hidden = !a;
+    document.getElementById('panel-b').hidden = a;
+  }
+  document.getElementById('tab-a').addEventListener('click', function () { tab(true); });
+  document.getElementById('tab-b').addEventListener('click', function () { tab(false); });
+</script>
+</body>
+</html>

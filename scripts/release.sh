@@ -37,6 +37,7 @@ fi
 say "1. 빌드"
 (cd "$ROOT/gateway" && cargo build --release --quiet)
 (cd "$ROOT/screen" && cargo build --release --quiet)
+(cd "$ROOT/artifacts" && bun install --silent && bun run --silent build >/dev/null 2>&1)
 
 say "2. 파일 모으기"
 rm -rf "$DIST"
@@ -44,6 +45,11 @@ mkdir -p "$STAGE/bin" "$STAGE/libexec"
 cp "$ROOT/bin/rexweb" "$STAGE/bin/"
 cp "$ROOT/gateway/target/release/gateway" "$STAGE/libexec/"
 cp -R "$ROOT/web" "$STAGE/web"
+mkdir -p "$STAGE/artifacts/web" "$STAGE/artifacts/toolbar"
+cp -R "$ROOT/artifacts/web/dist" "$STAGE/artifacts/web/dist"
+cp "$ROOT/artifacts/toolbar/toolbar.js" "$STAGE/artifacts/toolbar/"
+cp -R "$ROOT/skills" "$STAGE/skills"
+rm -f "$STAGE"/skills/*/scripts/test_*.py
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 print -r -- "$VERSION" > "$STAGE/VERSION"
 

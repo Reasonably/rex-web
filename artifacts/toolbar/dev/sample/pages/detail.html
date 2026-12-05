@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>상세 화면</title>
+<style>
+  /* An app-like dark page. The document does not scroll. The main box scrolls. */
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; color: #e9ecef; background: #111315; display: flex; flex-direction: column; }
+  header { flex: none; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #1a1d21; border-bottom: 1px solid #2b3036; }
+  header a { color: #91a7ff; text-decoration: none; }
+  header h1 { font-size: 17px; margin: 0; }
+  main { flex: 1; overflow: auto; padding: 16px; -webkit-overflow-scrolling: touch; }
+  .box { padding: 16px; margin-bottom: 12px; border-radius: 14px; background: #1a1d21; border: 1px solid #2b3036; }
+  .box h2 { margin: 0 0 6px; font-size: 17px; }
+  .box p { margin: 0; color: #adb5bd; }
+  nav { flex: none; display: flex; height: calc(60px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: #1a1d21; border-top: 1px solid #2b3036; }
+  nav button { flex: 1; border: 0; background: none; color: #adb5bd; font: inherit; font-size: 13px; cursor: pointer; }
+  nav button.on { color: #fff; font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <a id="back" href="../index.html">뒤로</a>
+  <h1>상세 화면</h1>
+</header>
+<main id="main">
+  <div class="box"><h2>가족 초대</h2><p>링크를 보내면 가족이 바로 들어와요.</p></div>
+  <div class="box"><h2>초대 링크</h2><p>링크는 7일 동안 쓸 수 있어요.</p></div>
+  <div class="box"><h2>권한</h2><p>초대한 가족은 보기만 할 수 있어요.</p></div>
+  <div class="box"><h2>알림</h2><p>가족이 들어오면 알림을 보내요.</p></div>
+  <div class="box"><h2>인원</h2><p>다섯 명까지 초대할 수 있어요.</p></div>
+  <div class="box"><h2>나가기</h2><p>가족은 언제든 나갈 수 있어요.</p></div>
+  <div class="box"><h2>기록</h2><p>초대 기록은 설정에서 볼 수 있어요.</p></div>
+  <div class="box"><h2>도움말</h2><p>문제가 있으면 도움말을 열어요.</p></div>
+  <div class="box" id="last-box"><h2>마지막 상자</h2><p>여기가 목록의 끝이에요.</p></div>
+</main>
+<nav>
+  <button class="on">홈</button>
+  <button>가족</button>
+  <button id="nav-settings">설정</button>
+</nav>
+</body>
+</html>

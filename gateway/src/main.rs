@@ -9,7 +9,13 @@
 //! methods that Rex itself accepts only on its local socket, so a remote
 //! browser gets the same rights as a client that connects over Tailscale.
 
-use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+mod artifacts;
+
+use std::{
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 
 use axum::{
     Router,
@@ -63,6 +69,9 @@ struct Config {
     allow_logins: Vec<String>,
     /// Lets requests without the Tailscale header in, for local testing.
     dev: bool,
+    /// The artifact server, when REXWEB_ARTIFACTS_DATA is set. Empty until it
+    /// has started.
+    artifacts: Option<Arc<OnceLock<Arc<artifacts::Artifacts>>>>,
 }
 
 #[tokio::main]
@@ -103,8 +112,18 @@ async fn main() {
         warn!("REXWEB_ALLOW_LOGINS is empty and REXWEB_DEV is not 1: every request will be refused");
     }
 
-    let config = Arc::new(Config { rex_socket, screen_socket, upload_dir, allow_logins, dev });
+    let artifacts = match artifacts::Config::from_env(&allow_logins) {
+        Ok(Some(c)) => Some(artifacts::launch(c)),
+        Ok(None) => None,
+        Err(e) => {
+            tracing::error!("{e}");
+            std::process::exit(1);
+        }
+    };
+
+    let config = Arc::new(Config { rex_socket, screen_socket, upload_dir, allow_logins, dev, artifacts });
     let app = Router::new()
+        .route("/api/artifacts", get(artifact_list))
         .route("/api/control", get(control))
         .route("/api/data", get(data))
         .route("/api/screen", get(screen))
@@ -119,6 +138,7 @@ async fn main() {
                 .layer(axum::middleware::from_fn(cache_headers))
                 .layer(CompressionLayer::new()),
         )
+        .layer(axum::middleware::from_fn(check_origin))
         .layer(axum::middleware::from_fn_with_state(config.clone(), check_login))
         .with_state(config);
 
@@ -149,6 +169,47 @@ async fn check_login(
         return (StatusCode::FORBIDDEN, "forbidden\n").into_response();
     }
     next.run(req).await
+}
+
+/// Read-only list of artifacts for the page's drawer: the same JSON as the
+/// artifact API's GET /api/artifacts, with the public origins in the URLs.
+async fn artifact_list(State(config): State<Arc<Config>>, uri: axum::http::Uri) -> Response {
+    match &config.artifacts {
+        None => (StatusCode::NOT_FOUND, "artifacts are not enabled\n").into_response(),
+        Some(cell) => match cell.get() {
+            Some(a) => artifacts::public_list(a, uri.query()),
+            None => (StatusCode::SERVICE_UNAVAILABLE, "artifacts are starting\n").into_response(),
+        },
+    }
+}
+
+/// Refuses a cross-site request: a WebSocket upgrade or a request that is not
+/// GET or HEAD whose Origin header is present but is not the request's own
+/// origin. Tailscale Serve keeps the Host header, so the own origin is
+/// https://<Host> for forwarded requests and http://<Host> for local ones.
+/// "null" counts as foreign. A request without Origin (CLI, curl) passes.
+async fn check_origin(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    if !origin_allowed(req.method(), req.headers()) {
+        warn!(origin = ?req.headers().get("Origin"), path = %req.uri().path(), "refused cross-origin request");
+        return (StatusCode::FORBIDDEN, "forbidden origin\n").into_response();
+    }
+    next.run(req).await
+}
+
+fn origin_allowed(method: &axum::http::Method, headers: &HeaderMap) -> bool {
+    let upgrade = headers
+        .get("Upgrade")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.eq_ignore_ascii_case("websocket"));
+    let write = method != axum::http::Method::GET && method != axum::http::Method::HEAD;
+    if !upgrade && !write {
+        return true;
+    }
+    let Some(origin) = headers.get("Origin") else { return true };
+    let Some(host) = headers.get("Host").and_then(|v| v.to_str().ok()) else { return false };
+    let forwarded = headers.contains_key("X-Forwarded-For") || headers.contains_key("Tailscale-User-Login");
+    let scheme = if forwarded { "https" } else { "http" };
+    origin.to_str().is_ok_and(|o| o.eq_ignore_ascii_case(&format!("{scheme}://{host}")))
 }
 
 async fn control(
@@ -441,6 +502,45 @@ mod tests {
         assert_eq!(safe_file_name(".hidden"), "hidden");
         assert_eq!(safe_file_name("x$(rm).txt"), "x_(rm).txt");
         assert_eq!(safe_file_name(""), "file");
+    }
+
+    #[test]
+    fn checks_origin_of_upgrades_and_writes() {
+        use axum::http::{HeaderValue, Method};
+        let h = |pairs: &[(&'static str, &str)]| {
+            let mut map = HeaderMap::new();
+            for (k, v) in pairs {
+                map.insert(*k, HeaderValue::from_str(v).unwrap());
+            }
+            map
+        };
+        let ts = [("host", "mac.example.ts.net:8445"), ("tailscale-user-login", "me@example.com")];
+        let ws = |origin: &str| {
+            let mut v = ts.to_vec();
+            v.push(("upgrade", "websocket"));
+            v.push(("origin", origin));
+            h(&v)
+        };
+        assert!(origin_allowed(&Method::GET, &ws("https://mac.example.ts.net:8445")));
+        assert!(!origin_allowed(&Method::GET, &ws("https://evil.example")));
+        assert!(!origin_allowed(&Method::GET, &ws("null")));
+        assert!(!origin_allowed(&Method::GET, &ws("http://mac.example.ts.net:8445")));
+        // Writes need a matching Origin when one is sent.
+        let mut post = ts.to_vec();
+        post.push(("origin", "https://mac.example.ts.net:8445"));
+        assert!(origin_allowed(&Method::POST, &h(&post)));
+        post.pop();
+        post.push(("origin", "https://mac.example.ts.net:8446"));
+        assert!(!origin_allowed(&Method::POST, &h(&post)));
+        // No Origin header: allowed (CLI, curl).
+        assert!(origin_allowed(&Method::POST, &h(&ts)));
+        // A plain GET is never checked, even with a foreign Origin.
+        assert!(origin_allowed(&Method::GET, &h(&[("host", "127.0.0.1:8802"), ("origin", "https://evil.example")])));
+        // Local requests use http and the local Host.
+        let local = h(&[("host", "127.0.0.1:8802"), ("origin", "http://127.0.0.1:8802"), ("upgrade", "websocket")]);
+        assert!(origin_allowed(&Method::GET, &local));
+        let local_bad = h(&[("host", "127.0.0.1:8802"), ("origin", "http://localhost:5173")]);
+        assert!(!origin_allowed(&Method::POST, &local_bad));
     }
 
     #[test]

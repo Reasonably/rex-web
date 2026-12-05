@@ -1,0 +1,10 @@
+{
+  "name": "rex-web-artifacts",
+  "private": true,
+  "workspaces": ["shared", "web"],
+  "scripts": {
+    "build": "bun run --cwd web build",
+    "test": "bun test test && python3 -m unittest discover -s ../skills/artifact-server/scripts -p 'test_*.py'",
+    "typecheck": "bun run --cwd web typecheck"
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "아티팩트 인터뷰"
+  short_description: "결정할 것을 폼으로 올리고 사용자의 답변을 읽기"
+  default_prompt: "$artifact-interview로 지금 정해야 하는 것을 폼으로 올리고 내 답변을 받아서 이어서 진행해줘."

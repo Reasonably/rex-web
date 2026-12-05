@@ -16,6 +16,7 @@
 - **파일 올리기**: 폰의 사진이나 파일을 Mac에 올리고, 저장된 경로를 터미널에 넣습니다.
 - **링크**: 터미널의 웹 주소를 누르면 새 탭에서 엽니다.
 - **Mac 화면 (선택)**: Mac 화면을 보고, 트랙패드처럼 클릭하고 키를 칩니다.
+- **아티팩트 (선택)**: 에이전트가 만든 문서, 시안, 이미지, PDF를 폰에서 보고 댓글을 답니다. 에이전트가 폼으로 결정을 물으면 폰에서 답합니다.
 - **자동 재연결**: 연결이 끊기면 스스로 다시 연결합니다. 끊긴 동안 친 글자는 다시 연결되면 보냅니다.
 
 화면 문구는 한국어입니다.
@@ -42,13 +43,16 @@ curl -fsSL https://github.com/Reasonably/rex-web/releases/latest/download/instal
 2. 프로그램을 `~/Library/Application Support/rex-web/app`에 둡니다.
 3. 게이트웨이를 백그라운드 서비스로 등록합니다. 로그인하면 자동으로 켜집니다.
 4. Tailscale Serve로 게이트웨이를 tailnet에만 엽니다. 인터넷에는 열지 않습니다.
-5. Mac 화면 기능을 설치할지 묻습니다.
+5. 아티팩트 기능을 켤지 묻습니다.
+6. Mac 화면 기능을 설치할지 묻습니다.
 
-Mac 화면 기능까지 한 번에 설치하려면 `--screen`을 붙입니다.
+묻지 않고 정하려면 옵션을 붙입니다. 예를 들어 둘 다 켜려면 아래처럼 실행합니다.
 
 ```sh
-curl -fsSL https://github.com/Reasonably/rex-web/releases/latest/download/install.sh | zsh -s -- --screen
+curl -fsSL https://github.com/Reasonably/rex-web/releases/latest/download/install.sh | zsh -s -- --artifacts --screen
 ```
+
+끄려면 `--no-artifacts`, `--no-screen`을 씁니다.
 
 ### AI에게 설치를 맡기기
 
@@ -79,6 +83,25 @@ Mac 화면 기능은 화면 도우미(RexWeb Screen)라는 작은 앱이 맡습�
 
 화면 캡처는 누군가 Mac 화면을 보고 있을 때만 돕니다.
 
+## 아티팩트
+
+아티팩트는 에이전트의 결과물을 폰에서 검토하는 기능입니다. rex-web 게이트웨이가 함께 맡습니다.
+
+- 에이전트는 `artifact` 명령으로 문서(Markdown), HTML 시안, 이미지, PDF, APK를 올립니다.
+- 사용자는 폰에서 보고, 원하는 자리에 핀 댓글을 답니다. 에이전트는 댓글을 읽고 고친 뒤 새 버전을 올립니다.
+- 에이전트는 폼을 올려 결정을 물을 수 있습니다. 사용자가 폰에서 고르면 에이전트가 답을 읽고 일을 이어 갑니다.
+- rex-web 서랍의 「아티팩트」 탭에 새 버전, 댓글, 답을 기다리는 폼이 나옵니다.
+
+켜기:
+
+1. `rexweb artifacts install`을 실행합니다. 설치할 때 골랐으면 건너뜁니다.
+2. 스킬 두 개(`artifact-server`, `artifact-interview`)가 Claude Code에 연결됩니다. Codex와 Antigravity CLI(agy)가 있으면 그쪽에도 연결됩니다.
+3. 에이전트에게 "결과물을 아티팩트로 올려 줘"라고 말합니다.
+
+- 주소는 `rexweb artifacts url`로 봅니다. 예: `https://my-mac.tail1234.ts.net:8443`
+- 올린 파일은 따로 열리는 주소(포트 8444)에서 보여 줍니다. 올린 페이지가 아티팩트 화면에 손대지 못하게 하려는 것입니다.
+- `artifact` 명령은 python3가 필요합니다. 없으면 `xcode-select --install`로 설치합니다.
+
 ## 명령
 
 | 명령 | 하는 일 |
@@ -91,6 +114,7 @@ Mac 화면 기능은 화면 도우미(RexWeb Screen)라는 작은 앱이 맡습�
 | `rexweb update` | 최신 릴리스로 업데이트합니다 |
 | `rexweb uninstall` | 서비스와 Tailscale Serve 설정을 지웁니다 |
 | `rexweb screen install`, `status`, `restart`, `uninstall` | Mac 화면 도우미를 다룹니다 |
+| `rexweb artifacts install`, `status`, `url`, `uninstall` | 아티팩트를 켜고 끕니다 |
 
 `rexweb` 명령은 `~/.local/bin`에 있습니다. 이 폴더가 PATH에 없으면 셸 설정에 추가합니다.
 
@@ -101,6 +125,7 @@ Mac 화면 기능은 화면 도우미(RexWeb Screen)라는 작은 앱이 맡습�
 - **Rex 권한**: Rex가 로컬에서만 허락하는 메서드(서버 끄기, 페어링 등)는 게이트웨이가 막습니다.
 - **화면 권한**: 화면 녹화와 손쉬운 사용 권한은 화면 도우미에만 줍니다.
 - **올린 파일**: `~/Library/Application Support/rex-web/uploads`에 날짜별로 저장됩니다.
+- **아티팩트**: tailnet으로 들어오는 요청은 터미널과 같은 Tailscale 계정만 통과합니다. 아티팩트를 올리는 일은 Mac 안에서만 됩니다.
 
 다른 Tailscale 계정도 들어오게 하려면, `~/Library/Application Support/rex-web/config.env`의
 `REXWEB_ALLOW_LOGINS`에 로그인 이름을 쉼표로 이어 쓰고 `rexweb install`을 다시 실행합니다.
@@ -116,6 +141,9 @@ Mac 화면 기능은 화면 도우미(RexWeb Screen)라는 작은 앱이 맡습�
 | `REXWEB_LOCAL_PORT` | `8802` | 게이트웨이가 Mac 안에서 듣는 포트 |
 | `REXWEB_DATA` | `~/Library/Application Support/rex-web` | 설정과 올린 파일의 위치 |
 | `REXWEB_LAUNCHER` | 없음 | 게이트웨이를 띄울 실행기. 프로그램이 외장 볼륨에 있을 때만 씁니다 |
+| `REXWEB_ARTIFACTS_DATA` | `~/Library/Application Support/rex-web/artifacts` | 아티팩트의 위치 |
+| `REXWEB_ARTIFACTS_PUBLIC_APP_PORT` | `8443` | 아티팩트 화면의 포트 |
+| `REXWEB_ARTIFACTS_PUBLIC_CONTENT_PORT` | `8444` | 올린 파일을 보여 주는 포트 |
 | `REXWEB_SIGN_IDENTITY` | 자동 | 소스에서 빌드한 화면 도우미를 서명할 인증서 |
 
 설정을 바꾼 뒤 `rexweb install`을 다시 실행합니다.
@@ -128,13 +156,14 @@ Mac 화면 기능은 화면 도우미(RexWeb Screen)라는 작은 앱이 맡습�
 
 ## 소스에서 빌드
 
-[Rust](https://rustup.rs)와 Xcode 명령줄 도구가 필요합니다.
+[Rust](https://rustup.rs)와 Xcode 명령줄 도구가 필요합니다. 아티팩트를 켜려면 [bun](https://bun.sh)도 필요합니다.
 
 ```sh
 git clone https://github.com/Reasonably/rex-web.git
 cd rex-web
 bin/rexweb install          # 게이트웨이를 빌드하고 설치합니다
 bin/rexweb screen install   # 화면 도우미 (선택)
+bin/rexweb artifacts install  # 아티팩트 (선택)
 ```
 
 웹 파일(`web/`)은 게이트웨이가 바로 읽습니다. 고친 뒤 페이지를 새로고침하면 됩니다.
@@ -144,6 +173,8 @@ bin/rexweb screen install   # 화면 도우미 (선택)
 - `gateway/`: Rust 게이트웨이. 페이지를 주고, Rex 서버의 Unix 소켓으로 WebSocket을 이어 줍니다.
 - `screen/`: Rust 화면 도우미. ScreenCaptureKit, VideoToolbox H.264, CGEvent를 씁니다.
 - `web/`: 페이지. xterm.js와 libghostty-vt(wasm)를 씁니다.
+- `artifacts/`: 아티팩트 화면(React), 페이지에 붙는 댓글 도구 막대, 시험.
+- `skills/`: 에이전트 스킬 `artifact-server`, `artifact-interview`와 `artifact` 명령. 서버 쪽은 `gateway/src/artifacts`에 있습니다.
 - `bin/rexweb`: 설치와 관리 명령.
 - `install.sh`, `scripts/release.sh`: 릴리스 설치와 릴리스 만들기.
 

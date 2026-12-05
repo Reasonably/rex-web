@@ -407,6 +407,7 @@ const drawerBody = document.getElementById('drawer-body');
 const shade = document.getElementById('shade');
 let drawerOpen = false;
 let drawerTab = store.get('drawerTab') || 'sessions';
+if (drawerTab === 'artifacts') drawerTab = 'sessions'; // until we know artifacts are on
 let drawerTimer = 0;
 
 function setDrawer(open) {
@@ -440,8 +441,9 @@ async function refreshDrawer() {
     if (!view) return;
     await Promise.all(view.windows.map((w) => describeBlock(s.session_id, w.focused_block_id)));
   }));
+  await loadArtifacts();
   // Only the lists change; redrawing the other tabs would reset what you type there.
-  if (drawerOpen && (drawerTab === 'sessions' || drawerTab === 'activity')) renderDrawer();
+  if (drawerOpen && ['sessions', 'activity', 'artifacts'].includes(drawerTab)) renderDrawer();
   showTitle();
 }
 
@@ -473,8 +475,72 @@ function renderDrawer() {
   drawerBody.replaceChildren(
     drawerTab === 'activity' ? renderActivity()
       : drawerTab === 'settings' ? renderSettings()
-        : drawerTab === 'keys' ? renderKeyEditor() : renderSessions());
+        : drawerTab === 'keys' ? renderKeyEditor()
+          : drawerTab === 'artifacts' ? renderArtifacts() : renderSessions());
 }
+
+// ---- Drawer: artifacts ------------------------------------------------------
+//
+// The gateway serves artifacts (documents, designs and forms that agents
+// publish for review) when they are turned on. The tab stays hidden otherwise.
+
+const artifactsTab = document.querySelector('#drawer [data-tab="artifacts"]');
+let artifacts = null; // null: not loaded yet or turned off
+
+async function loadArtifacts() {
+  try {
+    const r = await fetch('/api/artifacts', { cache: 'no-store' });
+    if (r.status === 404) { artifacts = null; artifactsTab.hidden = true; return; }
+    if (!r.ok) return;
+    artifacts = await r.json();
+  } catch { return; }
+  artifactsTab.hidden = false;
+  const waiting = artifacts.filter((a) => a.awaitingAnswer || a.unseen || a.openCommentCount > 0).length;
+  artifactsTab.textContent = '아티팩트';
+  if (waiting) artifactsTab.append(el('span', 'tab-count', String(waiting)));
+  artifactsTab.setAttribute('aria-label', waiting ? `아티팩트, 새 소식 ${waiting}개` : '아티팩트');
+  if (store.get('drawerTab') === 'artifacts' && drawerTab === 'sessions' && !drawerOpen) drawerTab = 'artifacts';
+}
+
+function artifactButton(a) {
+  const b = el('a', 'item');
+  b.href = a.url;
+  b.target = '_blank';
+  b.rel = 'noopener';
+  const top = el('span', 'item-top');
+  top.append(el('span', 'item-name', a.title || a.slug));
+  if (a.awaitingAnswer) top.append(el('span', 'chip blocked', '답 기다림'));
+  else if (a.openCommentCount > 0) top.append(el('span', 'chip working', `댓글 ${a.openCommentCount}`));
+  if (a.unseen) top.append(el('span', 'chip done', '새 버전'));
+  b.append(top);
+  if (a.latest?.note) b.append(el('span', 'item-msg', a.latest.note));
+  b.append(el('span', 'item-meta', `${a.project} | v${a.latestVersion} | ${ago(a.updatedAt)}`));
+  return b;
+}
+
+function renderArtifacts() {
+  const list = el('div', 'list');
+  if (!artifacts) {
+    list.append(el('p', 'empty', '불러오는 중'));
+    return list;
+  }
+  const first = artifacts[0]?.url;
+  if (first) {
+    const all = el('a', 'item item-link', '아티팩트 화면 열기');
+    all.href = new URL(first).origin + '/';
+    all.target = '_blank';
+    all.rel = 'noopener';
+    list.append(all);
+  }
+  if (!artifacts.length) {
+    list.append(el('p', 'empty', '아직 올린 아티팩트가 없어요. 에이전트가 artifact 명령으로 문서나 시안을 올리면 여기에 나와요.'));
+    return list;
+  }
+  for (const a of artifacts.slice(0, 40)) list.append(artifactButton(a));
+  return list;
+}
+
+loadArtifacts();
 
 function windowButton(sessionId, w, i) {
   const info = blockInfo.get(w.focused_block_id);
