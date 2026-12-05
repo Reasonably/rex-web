@@ -482,9 +482,11 @@ try:
         data = json.load(f)
 except FileNotFoundError:
     data = {}
-entries = [e for e in data.get('entries', []) if e.get('path') != folder]
+ours = ['artifact-server', 'artifact-interview']
+# Drop this install's entry and any entry an earlier rex-web install left.
+entries = [e for e in data.get('entries', []) if e.get('path') != folder and e.get('include_only') != ours]
 if op == 'add':
-    entries.append({'path': folder, 'include_only': ['artifact-server', 'artifact-interview']})
+    entries.append({'path': folder, 'include_only': ours})
 data['entries'] = entries
 with open(path, 'w', encoding='utf-8') as f:
     json.dump(data, f, indent=2, ensure_ascii=False)
