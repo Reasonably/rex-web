@@ -1,0 +1,419 @@
+#!/bin/zsh
+# rexweb: install, start, stop and check rex-web.
+#
+# rex-web has two background services (LaunchAgents):
+# - the gateway: serves the page and relays it to the Rex server.
+# - the screen helper: shows the Mac's screen and takes clicks and keys.
+# Tailscale Serve publishes the gateway on this Mac's tailnet address.
+#
+# This script works in two layouts:
+# - a source checkout: it builds the programs with cargo.
+# - a release folder (see scripts/release.sh): the programs are in libexec.
+#
+# Run "rexweb help" for the commands.
+
+set -euo pipefail
+
+ROOT=${0:A:h:h}
+
+# Optional settings for this Mac, as KEY=value lines. See README.
+SETTINGS=$HOME/.config/rex-web/settings.env
+if [[ -f $SETTINGS ]]; then set -a; source "$SETTINGS"; set +a; fi
+
+DATA=${REXWEB_DATA:-$HOME/Library/Application Support/rex-web}
+CONFIG=$DATA/config.env              # REXWEB_ALLOW_LOGINS
+UPLOADS=$DATA/uploads
+HTTPS_PORT=${REXWEB_HTTPS_PORT:-8445}
+LOCAL_PORT=${REXWEB_LOCAL_PORT:-8802}
+# launchd cannot write a log on an external volume, so logs stay here.
+LOGS=$HOME/Library/Logs/rex-web
+LOG=$LOGS/gateway.log
+LABEL=com.morirang.rexweb
+PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
+DOMAIN=gui/$(id -u)
+REX_SOCKET="$HOME/Library/Application Support/rex/server.sock"
+# A program that starts the gateway. Needed only when the programs live on
+# an external volume: macOS then asks for permission, and a background
+# program cannot answer. A launcher that already has the permission solves
+# that. Leave it empty in a normal install.
+LAUNCHER=${REXWEB_LAUNCHER:-}
+RELEASES=${REXWEB_RELEASES:-https://github.com/Reasonably/rex-web/releases/latest/download}
+
+if [[ -d $ROOT/gateway/src ]]; then
+  FROM_SOURCE=1
+  BIN=$ROOT/gateway/target/release/gateway
+else
+  FROM_SOURCE=0
+  BIN=$ROOT/libexec/gateway
+fi
+
+say() { print -r -- "$*"; }
+fail() { print -r -- "오류: $*" >&2; exit 1; }
+
+tailscale_cli() {
+  if command -v tailscale >/dev/null 2>&1; then
+    tailscale "$@"
+  elif [[ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]]; then
+    /Applications/Tailscale.app/Contents/MacOS/Tailscale "$@"
+  else
+    return 127
+  fi
+}
+
+# Reads one value from tailscale status. plutil reads JSON and comes with macOS.
+tailscale_value() {
+  tailscale_cli status --json 2>/dev/null | plutil -extract "$1" raw -o - - 2>/dev/null
+}
+
+tailnet_name() { tailscale_value Self.DNSName | sed 's/\.$//'; }
+page_url() { print -r -- "https://$(tailnet_name):$HTTPS_PORT"; }
+
+loaded() { launchctl print "$DOMAIN/$1" >/dev/null 2>&1; }
+pid_of() { launchctl print "$DOMAIN/$1" 2>/dev/null | awk '/^\tpid =/ {print $3}'; }
+
+# ---- Checks ---------------------------------------------------------------
+
+check_requirements() {
+  [[ $(uname -s) == Darwin ]] || fail "rex-web은 macOS에서만 돌아요."
+  [[ -S $REX_SOCKET ]] || fail "Rex 서버를 찾지 못했어요. Rex.app을 설치하고 한 번 실행하세요."
+  tailscale_cli version >/dev/null 2>&1 || fail "Tailscale이 없어요. https://tailscale.com/download/mac 에서 설치하세요."
+  [[ -n $(tailnet_name) ]] || fail "Tailscale에 로그인되어 있지 않아요. Tailscale 앱에서 로그인하세요."
+}
+
+cmd_doctor() {
+  local bad=0
+  check() {
+    if eval "$2" >/dev/null 2>&1; then say "  [ok]   $1"; else say "  [없음] $1"; bad=1; fi
+  }
+  say "rex-web 점검 ($([[ $FROM_SOURCE == 1 ]] && echo 소스 || echo 릴리스) 설치: $ROOT)"
+  check "macOS" '[[ $(uname -s) == Darwin ]]'
+  check "Rex 서버" '[[ -S $REX_SOCKET ]]'
+  check "Tailscale CLI" 'tailscale_cli version'
+  check "Tailscale 로그인" '[[ -n $(tailnet_name) ]]'
+  check "게이트웨이 프로그램" '[[ -x $BIN ]]'
+  check "설정 파일" '[[ -f $CONFIG ]]'
+  check "게이트웨이 서비스" '[[ -n $(pid_of $LABEL) ]]'
+  check "Tailscale Serve (포트 $HTTPS_PORT)" 'tailscale_cli serve status 2>/dev/null | grep -q ":$HTTPS_PORT"'
+  say "선택 기능:"
+  check "화면 도우미 서비스" '[[ -n $(pid_of $SCREEN_LABEL) ]]'
+  if [[ -n $(tailnet_name) ]]; then say "주소: $(page_url)"; fi
+  return $bad
+}
+
+# ---- Gateway --------------------------------------------------------------
+
+write_config() {
+  mkdir -p "$DATA" "$UPLOADS"
+  [[ -f $CONFIG ]] && return
+  # Only this Mac's Tailscale login may open the page. The gateway refuses
+  # everyone else. Add more logins, separated by commas, to share it.
+  local uid login
+  uid=$(tailscale_value Self.UserID)
+  login=$(tailscale_value "User.$uid.LoginName")
+  [[ -n $login ]] || fail "Tailscale 로그인 이름을 읽지 못했어요."
+  print -r -- "REXWEB_ALLOW_LOGINS=$login" > "$CONFIG"
+  chmod 600 "$CONFIG"
+  say "이 Tailscale 계정만 접속할 수 있어요: $login"
+}
+
+xml() { local s=${1//&/&amp;}; s=${s//</&lt;}; print -r -- "${s//>/&gt;}"; }
+
+write_plist() {
+  mkdir -p "${PLIST:h}" "$LOGS"
+  local args="    <string>$(xml "$BIN")</string>"
+  if [[ -n $LAUNCHER ]]; then args="    <string>$(xml "$LAUNCHER")</string>
+$args"; fi
+  cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+$args
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>REXWEB_ALLOW_LOGINS</key>
+    <string>$(xml "$(sed -n 's/^REXWEB_ALLOW_LOGINS=//p' "$CONFIG")")</string>
+    <key>REXWEB_WEB_DIR</key>
+    <string>$(xml "$ROOT/web")</string>
+    <key>REXWEB_UPLOAD_DIR</key>
+    <string>$(xml "$UPLOADS")</string>
+    <key>REXWEB_LISTEN</key>
+    <string>127.0.0.1:$LOCAL_PORT</string>
+    <key>PATH</key>
+    <string>/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>$(xml "$LOG")</string>
+  <key>StandardErrorPath</key>
+  <string>$(xml "$LOG")</string>
+</dict>
+</plist>
+EOF
+}
+
+serve_on() {
+  # Publishes the gateway on the tailnet only. Funnel (the public internet)
+  # stays off.
+  if ! tailscale_cli serve --bg --https="$HTTPS_PORT" "http://127.0.0.1:$LOCAL_PORT" >/dev/null; then
+    fail "Tailscale Serve를 켜지 못했어요. tailnet에서 HTTPS를 켜야 할 수 있어요: https://tailscale.com/kb/1153/enabling-https"
+  fi
+}
+
+serve_off() { tailscale_cli serve --https="$HTTPS_PORT" off >/dev/null 2>&1 || true; }
+
+link_command() {
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$ROOT/bin/rexweb" "$HOME/.local/bin/rexweb"
+  if [[ :$PATH: != *:$HOME/.local/bin:* ]]; then
+    say "참고: ~/.local/bin 이 PATH에 없어요. 셸 설정에 추가하면 어디서나 rexweb 을 써요."
+  fi
+}
+
+cmd_install() {
+  check_requirements
+  if [[ $FROM_SOURCE == 1 ]]; then
+    say "게이트웨이를 빌드합니다"
+    (cd "$ROOT/gateway" && cargo build --release --quiet)
+  fi
+  [[ -x $BIN ]] || fail "게이트웨이 프로그램이 없어요: $BIN"
+  write_config
+  write_plist
+  link_command
+  if loaded $LABEL; then launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true; fi
+  launchctl bootstrap "$DOMAIN" "$PLIST"
+  launchctl enable "$DOMAIN/$LABEL"
+  serve_on
+  sleep 1
+  cmd_status
+}
+
+cmd_uninstall() {
+  if loaded $LABEL; then launchctl bootout "$DOMAIN/$LABEL" || true; fi
+  rm -f "$PLIST"
+  serve_off
+  cmd_screen uninstall >/dev/null 2>&1 || true
+  if [[ -L $HOME/.local/bin/rexweb ]]; then rm -f "$HOME/.local/bin/rexweb"; fi
+  say "rex-web을 껐고 등록을 지웠어요."
+  say "설정과 올린 파일은 남겨 두었어요: $DATA"
+  if [[ $FROM_SOURCE == 0 ]]; then say "프로그램 폴더도 지우려면: rm -rf \"$ROOT\""; fi
+}
+
+cmd_start() {
+  [[ -f $PLIST ]] || fail "먼저 rexweb install 을 실행하세요"
+  if loaded $LABEL; then launchctl kickstart "$DOMAIN/$LABEL"; else launchctl bootstrap "$DOMAIN" "$PLIST"; fi
+  sleep 1
+  cmd_status
+}
+
+cmd_stop() {
+  if loaded $LABEL; then
+    launchctl bootout "$DOMAIN/$LABEL"
+    say "멈췄어요. 다음 로그인 때 다시 켜져요. 바로 켜려면 rexweb start"
+  else
+    say "이미 멈춰 있어요"
+  fi
+}
+
+cmd_restart() {
+  if loaded $LABEL; then launchctl kickstart -k "$DOMAIN/$LABEL"; sleep 1; cmd_status; else cmd_start; fi
+}
+
+cmd_status() {
+  if ! loaded $LABEL; then say "상태: 꺼짐"; return 1; fi
+  local pid code
+  pid=$(pid_of $LABEL)
+  # Any HTTP answer will do. The gateway refuses this request (403), because
+  # it does not come through Tailscale Serve.
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:$LOCAL_PORT/" || true)
+  if [[ -n $pid && $code != 000 ]]; then
+    say "상태: 실행 중 (pid $pid)"
+    say "주소: $(page_url)"
+  else
+    say "상태: 등록됐지만 응답이 없어요. rexweb logs 로 로그를 보세요"
+    return 1
+  fi
+}
+
+cmd_logs() { tail -n 50 -f "$LOG"; }
+cmd_url() { page_url; }
+
+# Gets the newest release and installs it over this one.
+cmd_update() {
+  [[ $FROM_SOURCE == 0 ]] || fail "소스 설치는 git pull 한 뒤 rexweb install 로 업데이트하세요."
+  curl -fsSL "$RELEASES/install.sh" | REXWEB_PREFIX="$ROOT" zsh -s -- --update
+}
+
+# ---- Screen helper ----------------------------------------------------------
+#
+# It runs as its own LaunchAgent from a small signed app, so the Screen
+# Recording and Accessibility permissions belong to this helper only, not to
+# Rex and everything that runs in it. A stable signature keeps the
+# permissions valid after an update.
+
+SCREEN_LABEL=com.morirang.rexwebscreen
+SCREEN_APP=$HOME/Applications/RexWebScreen.app
+SCREEN_BIN=$SCREEN_APP/Contents/MacOS/rexweb-screen
+SCREEN_PLIST=$HOME/Library/LaunchAgents/$SCREEN_LABEL.plist
+SCREEN_LOG=$LOGS/screen.log
+
+# The identity to sign a source build with: REXWEB_SIGN_IDENTITY, else the
+# first Developer ID or Apple Development identity, else ad hoc ("-").
+sign_identity() {
+  if [[ -n ${REXWEB_SIGN_IDENTITY:-} ]]; then print -r -- "$REXWEB_SIGN_IDENTITY"; return; fi
+  local id
+  id=$(security find-identity -v -p codesigning 2>/dev/null \
+    | grep -E '"(Developer ID Application|Apple Development):' | head -1 | sed -E 's/.*"(.*)"/\1/')
+  print -r -- "${id:--}"
+}
+
+screen_bundle_from_source() {
+  (cd "$ROOT/screen" && cargo build --release --quiet)
+  rm -rf "$SCREEN_APP"
+  mkdir -p "$SCREEN_APP/Contents/MacOS"
+  cp "$ROOT/screen/target/release/rexweb-screen" "$SCREEN_BIN"
+  cp "$ROOT/screen/Info.plist" "$SCREEN_APP/Contents/Info.plist"
+  local id
+  id=$(sign_identity)
+  if [[ $id == - ]]; then
+    say "참고: 서명 인증서가 없어 임시 서명을 써요. 다시 빌드하면 macOS 권한을 다시 켜야 해요."
+  fi
+  codesign --force --options runtime --sign "$id" --identifier "$SCREEN_LABEL" "$SCREEN_APP"
+}
+
+screen_write_plist() {
+  mkdir -p "${SCREEN_PLIST:h}" "$LOGS"
+  cat > "$SCREEN_PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$SCREEN_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$(xml "$SCREEN_BIN")</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>StandardOutPath</key>
+  <string>$(xml "$SCREEN_LOG")</string>
+  <key>StandardErrorPath</key>
+  <string>$(xml "$SCREEN_LOG")</string>
+</dict>
+</plist>
+EOF
+}
+
+screen_status() {
+  if ! loaded $SCREEN_LABEL; then say "화면 도우미: 꺼짐"; return 1; fi
+  local pid
+  pid=$(pid_of $SCREEN_LABEL)
+  if [[ -n $pid ]]; then
+    say "화면 도우미: 실행 중 (pid $pid)"
+  else
+    say "화면 도우미: 등록됐지만 멈춰 있어요. rexweb screen logs 로 로그를 보세요"
+    return 1
+  fi
+}
+
+cmd_screen() {
+  case ${1:-status} in
+    install)
+      if loaded $SCREEN_LABEL; then launchctl bootout "$DOMAIN/$SCREEN_LABEL" 2>/dev/null || true; fi
+      mkdir -p "${SCREEN_APP:h}"
+      if [[ $FROM_SOURCE == 1 ]]; then
+        say "화면 도우미를 빌드합니다"
+        screen_bundle_from_source
+      else
+        rm -rf "$SCREEN_APP"
+        ditto "$ROOT/libexec/RexWebScreen.app" "$SCREEN_APP"
+      fi
+      screen_write_plist
+      launchctl bootstrap "$DOMAIN" "$SCREEN_PLIST"
+      launchctl enable "$DOMAIN/$SCREEN_LABEL"
+      sleep 1
+      screen_status
+      say "Mac에서 권한 두 개를 켜세요. 시스템 설정의 개인정보 보호 및 보안에서:"
+      say "  1. 화면 및 시스템 오디오 녹음: RexWeb Screen 켜기"
+      say "  2. 손쉬운 사용: RexWeb Screen 켜기"
+      say "  3. 그다음 rexweb screen restart"
+      ;;
+    start)
+      [[ -f $SCREEN_PLIST ]] || fail "먼저 rexweb screen install 을 실행하세요"
+      if loaded $SCREEN_LABEL; then launchctl kickstart "$DOMAIN/$SCREEN_LABEL"; else launchctl bootstrap "$DOMAIN" "$SCREEN_PLIST"; fi
+      sleep 1
+      screen_status
+      ;;
+    stop)
+      if loaded $SCREEN_LABEL; then
+        launchctl bootout "$DOMAIN/$SCREEN_LABEL"
+        say "화면 도우미를 껐어요. 다음 로그인 때 다시 켜져요"
+      else
+        say "이미 꺼져 있어요"
+      fi
+      ;;
+    restart)
+      if loaded $SCREEN_LABEL; then launchctl kickstart -k "$DOMAIN/$SCREEN_LABEL"; sleep 1; screen_status; else cmd_screen start; fi
+      ;;
+    status) screen_status ;;
+    logs) tail -n 50 -f "$SCREEN_LOG" ;;
+    uninstall)
+      if loaded $SCREEN_LABEL; then launchctl bootout "$DOMAIN/$SCREEN_LABEL" || true; fi
+      rm -rf "$SCREEN_PLIST" "$SCREEN_APP"
+      say "화면 도우미를 지웠어요. 시스템 설정의 권한 목록에서도 RexWeb Screen 을 지우세요"
+      ;;
+    *) say "사용법: rexweb screen install|start|stop|restart|status|logs|uninstall"; return 1 ;;
+  esac
+}
+
+# Runs the gateway in this terminal, not in the background. For debugging.
+cmd_run() {
+  set -a
+  source "$CONFIG"
+  set +a
+  export REXWEB_WEB_DIR=$ROOT/web REXWEB_UPLOAD_DIR=$UPLOADS REXWEB_LISTEN=127.0.0.1:$LOCAL_PORT
+  exec "$BIN"
+}
+
+cmd_help() {
+  cat <<EOF
+사용법: rexweb <명령>
+
+  install    설치하고 자동 실행을 켭니다 (게이트웨이와 Tailscale Serve)
+  status     실행 중인지 보고 주소를 알려 줍니다
+  url        폰에서 열 주소만 출력합니다
+  doctor     설치에 필요한 것을 하나씩 점검합니다
+  start      게이트웨이를 켭니다
+  stop       게이트웨이를 끕니다 (다음 로그인 때 다시 켜집니다)
+  restart    다시 켭니다
+  logs       로그를 봅니다 (Ctrl C로 나갑니다)
+  update     최신 릴리스로 업데이트합니다 (릴리스 설치만)
+  uninstall  자동 실행을 끄고 등록을 지웁니다
+  screen <명령>
+             Mac 화면 도우미를 다룹니다 (선택 기능). 명령은
+             install, start, stop, restart, status, logs, uninstall 입니다
+EOF
+}
+
+case ${1:-help} in
+  start|stop|restart|status|logs|install|uninstall|run|help|doctor|url|update) "cmd_$1" ;;
+  screen) shift; cmd_screen "$@" ;;
+  *) cmd_help; exit 1 ;;
+esac

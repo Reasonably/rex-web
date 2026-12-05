@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="rex-web">
+<meta name="theme-color" content="#16181d">
+<title>rex-web</title>
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="style.css">
+<!-- Fetch the scripts and the snapshot decoder at once, not one after another. -->
+<link rel="modulepreload" href="vendor/xterm.mjs">
+<link rel="modulepreload" href="vendor/addon-unicode11.mjs">
+<link rel="modulepreload" href="rex.js">
+<link rel="modulepreload" href="stream.js">
+<link rel="modulepreload" href="desk.js">
+</head>
+<body>
+<header id="bar">
+  <button type="button" id="menu" aria-label="세션과 활동 열기">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+  </button>
+  <div id="title">
+    <span id="title-session"></span>
+    <span id="title-window"></span>
+  </div>
+  <button type="button" id="view" aria-label="Mac 화면 보기">Mac 화면</button>
+  <button type="button" id="status" role="status" data-link="connecting">연결 중</button>
+  <div id="linkbar" aria-hidden="true"></div>
+</header>
+
+<div id="shade" hidden></div>
+<aside id="drawer" aria-hidden="true">
+  <div id="drawer-tabs" role="tablist">
+    <button type="button" role="tab" data-tab="sessions">세션</button>
+    <button type="button" role="tab" data-tab="activity">활동</button>
+    <button type="button" role="tab" data-tab="settings">설정</button>
+    <button type="button" role="tab" data-tab="keys">키</button>
+  </div>
+  <div id="drawer-body"></div>
+</aside>
+
+<main id="screen">
+  <div id="term"></div>
+</main>
+
+<main id="desk" hidden>
+  <canvas id="desk-canvas" width="1920" height="1080"></canvas>
+  <p id="desk-note" hidden></p>
+</main>
+
+<!-- app.js fills this row from the keys you chose (drawer tab 키). -->
+<nav id="keys" aria-label="특수 키"></nav>
+<nav id="desk-keys" aria-label="Mac 키" hidden>
+  <button type="button" data-k="escape">Esc</button>
+  <button type="button" data-k="tab">Tab</button>
+  <button type="button" data-mod="cmd" aria-pressed="false">Cmd</button>
+  <button type="button" data-mod="ctrl" aria-pressed="false">Ctrl</button>
+  <button type="button" data-mod="alt" aria-pressed="false">Opt</button>
+  <button type="button" data-mod="shift" aria-pressed="false">Shift</button>
+  <button type="button" data-k="up" aria-label="위">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10l5-5 5 5"/></svg>
+  </button>
+  <button type="button" data-k="down" aria-label="아래">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>
+  </button>
+  <button type="button" data-k="left" aria-label="왼쪽">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l-5 5 5 5"/></svg>
+  </button>
+  <button type="button" data-k="right" aria-label="오른쪽">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+  </button>
+  <button type="button" data-k="backspace">지우기</button>
+  <button type="button" data-k="return">Enter</button>
+  <button type="button" data-zoom="out" aria-label="작게 보기">축소</button>
+  <button type="button" data-zoom="in" aria-label="크게 보기">확대</button>
+</nav>
+<input type="file" id="file" multiple hidden>
+<div id="joystick" hidden>
+  <span class="arrow up"></span><span class="arrow down"></span><span class="arrow left"></span><span class="arrow right"></span>
+  <span class="thumb"></span>
+</div>
+<span id="preedit" hidden></span>
+<label id="haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+
+<form id="input-row" autocomplete="off">
+  <textarea id="input" rows="1" placeholder="여기에 입력하고 보내기를 누르세요"
+    autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"
+    enterkeyhint="enter" aria-label="보낼 글"></textarea>
+  <button type="submit" id="send">보내기</button>
+</form>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

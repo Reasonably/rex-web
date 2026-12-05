@@ -1,0 +1,6 @@
+gateway/target/
+node_modules/
+.DS_Store
+screen/target/
+dist/
+private/
