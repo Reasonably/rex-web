@@ -263,7 +263,8 @@ async function connect() {
     const saved = keep ?? store.get('session');
     const first = sessions.find((s) => s.session_id === saved) ?? sessions[0];
     if (!first) { setLink('term', 'live'); setStatus('세션이 없어요', true); return; }
-    await openSession(first.session_id, current.windowId ?? store.get(`window:${first.session_id}`));
+    await openSession(first.session_id, current.windowId ?? store.get(`window:${first.session_id}`),
+      current.blockId ?? store.get('pane'));
     everConnected = true;
     retries = 0;
   } catch (e) {
@@ -312,7 +313,14 @@ ui.status.addEventListener('click', () => {
 function onEvent(ev) {
   const type = ev?.type;
   if (type === 'session_view_changed' && ev.payload?.session_id === current.sessionId) {
-    loadView(current.sessionId).then(showTitle).catch(() => {});
+    loadView(current.sessionId).then((view) => {
+      // The pane on show was closed, or its window was: open another one.
+      const w = view.windows.find((x) => x.window_id === current.windowId);
+      if (!connecting && (!w || !windowBlocks(w).includes(current.blockId))) {
+        openSession(current.sessionId, current.windowId).catch(() => {});
+      }
+      showTitle();
+    }).catch(() => {});
   }
   if (type === 'session_created' || type === 'session_destroyed' || type === 'session_label_changed') {
     control.call('session.list').then((r) => { sessionList = r.sessions; if (drawerOpen) renderDrawer(); }).catch(() => {});
@@ -327,8 +335,31 @@ async function loadView(sessionId) {
   return view;
 }
 
-/** Opens a session and one of its windows: the given one, else the active one. */
-async function openSession(sessionId, windowId) {
+/**
+ * The terminal panes of a window, in reading order: left to right and top
+ * to bottom. A window that is not split has one pane.
+ */
+function windowBlocks(w) {
+  const ids = [];
+  const walk = (node) => {
+    if (!node) return;
+    if (node.block_id) ids.push(node.block_id);
+    else if (node.split) { walk(node.split.before); walk(node.split.after); }
+  };
+  const other = new Set(); // blocks that are not terminals cannot show here
+  for (const layer of w.layers ?? []) {
+    walk(layer.layout);
+    for (const b of layer.blocks ?? []) {
+      if (!ids.includes(b.block_id)) ids.push(b.block_id);
+      if (b.creator_name && b.creator_name !== 'com.superlogical.terminal') other.add(b.block_id);
+    }
+  }
+  const terms = ids.filter((id) => !other.has(id));
+  return terms.length ? terms : [w.focused_block_id];
+}
+
+/** Opens a session, one of its windows, and one pane of that window. */
+async function openSession(sessionId, windowId, blockId) {
   // attach_all already lets us read the view, so ask for both at once.
   const [, view] = await Promise.all([
     current.sessionId !== sessionId ? control.call('session.attach', { session_id: sessionId }, 8000) : null,
@@ -341,9 +372,14 @@ async function openSession(sessionId, windowId) {
   if (!win) { setLink('term', 'live'); setStatus('창이 없어요', true); return; }
   current.windowId = win.window_id;
   store.set(`window:${sessionId}`, win.window_id);
+  // The pane asked for, else the pane the Mac has in focus.
+  const panes = windowBlocks(win);
+  const pane = panes.includes(blockId) ? blockId
+    : panes.includes(win.focused_block_id) ? win.focused_block_id : panes[0];
+  store.set('pane', pane);
   showTitle();
-  await openBlock(win.focused_block_id);
-  describeBlock(sessionId, win.focused_block_id).then(showTitle).catch(() => {});
+  await openBlock(pane);
+  describeBlock(sessionId, pane).then(showTitle).catch(() => {});
 }
 
 function sessionName(sessionId) {
@@ -361,9 +397,28 @@ function showTitle() {
   const view = views.get(current.sessionId);
   const i = view?.windows.findIndex((w) => w.window_id === current.windowId) ?? -1;
   const win = i >= 0 ? view.windows[i] : null;
+  const panes = win ? windowBlocks(win) : [];
+  const p = panes.indexOf(current.blockId);
   ui.titleSession.textContent = current.sessionId ? sessionName(current.sessionId) : '';
-  ui.titleWindow.textContent = win ? windowName(current.sessionId, win, i) : '';
+  // In a split window the title names the pane on show.
+  const paneName = panes.length > 1 ? blockInfo.get(current.blockId)?.name : '';
+  ui.titleWindow.textContent = paneName || (win ? windowName(current.sessionId, win, i) : '');
+  paneButton.hidden = panes.length < 2;
+  if (panes.length > 1) {
+    paneButton.textContent = `${p + 1}/${panes.length}`;
+    paneButton.setAttribute('aria-label', `페인 ${panes.length}개 중 ${p + 1}번째. 누르면 다음 페인을 보여요`);
+  }
 }
+
+// In a split window this button shows the next pane.
+const paneButton = document.getElementById('pane');
+paneButton.addEventListener('click', () => {
+  const win = views.get(current.sessionId)?.windows.find((w) => w.window_id === current.windowId);
+  if (!win) return;
+  const panes = windowBlocks(win);
+  const next = panes[(panes.indexOf(current.blockId) + 1) % panes.length];
+  openSession(current.sessionId, current.windowId, next).catch(linkLost);
+});
 
 // ---- What runs in a block ----------------------------------------------
 //
@@ -439,7 +494,7 @@ async function refreshDrawer() {
   await Promise.all(sessionList.map(async (s) => {
     const view = await loadView(s.session_id).catch(() => null);
     if (!view) return;
-    await Promise.all(view.windows.map((w) => describeBlock(s.session_id, w.focused_block_id)));
+    await Promise.all(view.windows.flatMap((w) => windowBlocks(w)).map((b) => describeBlock(s.session_id, b)));
   }));
   await loadArtifacts();
   // Only the lists change; redrawing the other tabs would reset what you type there.
@@ -542,19 +597,34 @@ function renderArtifacts() {
 
 loadArtifacts();
 
-function windowButton(sessionId, w, i) {
-  const info = blockInfo.get(w.focused_block_id);
-  const b = el('button', 'item');
+/**
+ * A button that opens one pane. With no pane given, it opens the window and
+ * shows the window's name. With a pane, it shows the name of that pane.
+ */
+function windowButton(sessionId, w, i, blockId) {
+  const split = windowBlocks(w).length > 1;
+  const info = blockInfo.get(blockId ?? w.focused_block_id);
+  const b = el('button', blockId && split ? 'item pane' : 'item');
   b.type = 'button';
-  if (sessionId === current.sessionId && w.window_id === current.windowId) b.classList.add('current');
+  const here = sessionId === current.sessionId && w.window_id === current.windowId;
+  if (here && (!blockId || !split || blockId === current.blockId)) b.classList.add('current');
   const top = el('span', 'item-top');
-  top.append(el('span', 'item-name', windowName(sessionId, w, i)));
+  const name = blockId && split ? (info?.name || `페인 ${windowBlocks(w).indexOf(blockId) + 1}`) : windowName(sessionId, w, i);
+  top.append(el('span', 'item-name', name));
   const chip = stateChip(info?.state);
   if (chip) top.append(chip);
   b.append(top);
   if (info?.msg) b.append(el('span', 'item-msg', info.msg));
-  b.addEventListener('click', () => { setDrawer(false); openSession(sessionId, w.window_id); });
+  b.addEventListener('click', () => { setDrawer(false); openSession(sessionId, w.window_id, blockId); });
   return b;
+}
+
+/** A window that is not split is one button. A split window lists its panes below its name. */
+function windowItems(sessionId, w, i) {
+  const panes = windowBlocks(w);
+  if (panes.length < 2) return [windowButton(sessionId, w, i)];
+  const head = el('div', 'item-head', windowName(sessionId, w, i));
+  return [head, ...panes.map((b) => windowButton(sessionId, w, i, b))];
 }
 
 function renderSessions() {
@@ -564,7 +634,7 @@ function renderSessions() {
     group.append(el('h3', '', s.label || s.session_id.slice(-6)));
     const view = views.get(s.session_id);
     if (!view) group.append(el('p', 'empty', '불러오는 중'));
-    else view.windows.forEach((w, i) => group.append(windowButton(s.session_id, w, i)));
+    else view.windows.forEach((w, i) => group.append(...windowItems(s.session_id, w, i)));
     list.append(group);
   }
   return list;
@@ -576,8 +646,10 @@ function renderActivity() {
   for (const s of sessionList) {
     const view = views.get(s.session_id);
     view?.windows.forEach((w, i) => {
-      const info = blockInfo.get(w.focused_block_id);
-      if (info?.updatedAt) rows.push({ s, w, i, info });
+      for (const blockId of windowBlocks(w)) {
+        const info = blockInfo.get(blockId);
+        if (info?.updatedAt) rows.push({ s, w, i, info, blockId });
+      }
     });
   }
   rows.sort((a, b) => (a.info.updatedAt < b.info.updatedAt ? 1 : -1));
@@ -586,8 +658,8 @@ function renderActivity() {
     list.append(el('p', 'empty', '아직 상태를 알린 에이전트가 없어요. Claude Code 같은 에이전트가 일하면 여기에 나와요.'));
     return list;
   }
-  for (const { s, w, i, info } of rows) {
-    const b = windowButton(s.session_id, w, i);
+  for (const { s, w, i, info, blockId } of rows) {
+    const b = windowButton(s.session_id, w, i, blockId);
     b.append(el('span', 'item-meta', `${s.label || s.session_id.slice(-6)} | ${ago(info.updatedAt)}`));
     list.append(b);
   }
