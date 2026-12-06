@@ -17,6 +17,7 @@ import { DraftPin, PinButton, SheetSpace } from './image/PinButton.tsx';
 import { revealInUpperArea, scrollToTop } from './image/reveal.ts';
 import { anchorOfBlock, blockAtPoint, resolveAnchor } from './markdown/blocks.ts';
 import { isMarkdownPath } from './markdown/paths.ts';
+import { drawMermaid } from './markdown/mermaid.ts';
 import { ID_PREFIX, renderMarkdown } from './markdown/render.ts';
 import type { ViewerProps } from './types.ts';
 import './markdown/markdown.css';
@@ -253,6 +254,22 @@ export default function MarkdownViewer({
   useEffect(() => {
     layoutPinsRef.current = layoutPins;
   }, [layoutPins]);
+
+  // Mermaid diagrams are drawn after the document shows. A drawing changes the height of its block, so the pins move.
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (body === null || fragment === null) return;
+    let isCurrent = true;
+    drawMermaid(body, () => isCurrent)
+      .then(() => {
+        if (isCurrent) layoutPinsRef.current();
+      })
+      .catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [fragment]);
+
   useEffect(() => {
     const root = rootRef.current;
     if (root === null || fragment === null) return;

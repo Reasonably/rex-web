@@ -1,5 +1,6 @@
 import type { MarkdownAnchor } from '@artifact-server/shared';
 import { LINE_END, LINE_START } from './render.ts';
+import { SOURCE_ATTR } from './mermaid.ts';
 
 const BLOCK_SELECTOR = `[${LINE_START}]`;
 const QUOTE_LENGTH = 200;
@@ -31,7 +32,11 @@ export function blockText(block: Element): string {
   if (cached !== undefined) return cached;
 
   let text: string;
-  if (block.tagName === 'TR') {
+  // A drawn Mermaid diagram keeps the text of its source, so a pin finds it before and after the drawing.
+  const source = block.getAttribute(SOURCE_ATTR);
+  if (source !== null) {
+    text = collapse(source);
+  } else if (block.tagName === 'TR') {
     text = Array.from(block.children, (cell) => collapse(cell.textContent ?? '')).join(' | ');
   } else if (block.tagName === 'LI') {
     const copy = block.cloneNode(true) as Element;

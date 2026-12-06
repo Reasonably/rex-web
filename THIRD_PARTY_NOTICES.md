@@ -56,5 +56,7 @@ npm and in their source repositories.
 | markdown-it | MIT |
 | qrcode | MIT |
 | highlight.js | BSD-3-Clause |
+| mermaid | MIT |
+| mermaid's dependencies: d3 and its modules, dagre-d3-es, cytoscape, katex, marked, khroma, roughjs, stylis, dayjs, es-toolkit, and others | ISC, MIT, BSD-3-Clause |
 | pdfjs-dist | Apache-2.0 |
 | dompurify | MPL-2.0 or Apache-2.0 (used under Apache-2.0) |

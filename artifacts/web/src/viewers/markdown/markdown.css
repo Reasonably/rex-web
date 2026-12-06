@@ -478,3 +478,33 @@
     inset 0 var(--focus-outline-width) 0 var(--color-accent),
     inset 0 calc(var(--focus-outline-width) * -1) 0 var(--color-accent);
 }
+
+/* ---------- Mermaid ---------- */
+
+/* A wide diagram scrolls sideways inside its own box, like a code block. */
+.md-body .md-mermaid-figure {
+  max-width: 100%;
+  margin-inline: 0;
+  overflow-x: auto;
+  text-align: center;
+  -webkit-overflow-scrolling: touch;
+}
+
+.md-body .md-mermaid-figure svg {
+  height: auto;
+}
+
+/* Mermaid measures labels in this box. It must take part in layout, but nobody sees it. */
+.md-body .md-mermaid-scratch {
+  position: fixed;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.md-body .md-mermaid-note {
+  margin-top: calc(var(--spacing-2) * -1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+}

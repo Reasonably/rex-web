@@ -7,6 +7,9 @@ import { contentPathOf, folderUrl, isMarkdownPath, resolveUrl } from './paths.ts
 export const LINE_START = 'data-line-start';
 export const LINE_END = 'data-line-end';
 
+/** Class of a code block with a Mermaid diagram. */
+export const MERMAID_CLASS = 'md-mermaid';
+
 /** DOMPurify puts this before every id (SANITIZE_NAMED_PROPS), so an id cannot shadow a property of window. */
 export const ID_PREFIX = 'user-content-';
 
@@ -136,6 +139,11 @@ md.core.ruler.push('artifact_annotate', (state) => {
 md.renderer.rules.fence = (tokens, idx, _options, _env, slf) => {
   const token = tokens[idx];
   const language = md.utils.unescapeAll(token.info).trim().split(/\s+/)[0] ?? '';
+  // A Mermaid block shows its source until mermaid.ts draws the diagram in its place.
+  if (language.toLowerCase() === 'mermaid') {
+    token.attrJoin('class', MERMAID_CLASS);
+    return `<pre${slf.renderAttrs(token)}><code>${escapeHtml(token.content)}</code></pre>\n`;
+  }
   const html = highlightCode(token.content, language) ?? escapeHtml(token.content);
   const languageAttr = language === '' ? '' : ` data-language="${escapeHtml(language)}"`;
   return `<pre${slf.renderAttrs(token)}><code class="hljs"${languageAttr}>${html}</code></pre>\n`;
