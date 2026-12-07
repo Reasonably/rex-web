@@ -540,3 +540,6 @@ body.direct #keys button.pin {
   box-shadow: -10px 0 8px -2px var(--panel);
 }
 body.direct #keys button.pin.down { background: #5f9cf0; }
+
+/* A program prints its whole history again; see Full redraws in app.js. */
+#term.redrawing .xterm-screen { visibility: hidden; }

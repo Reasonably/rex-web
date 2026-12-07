@@ -794,11 +794,15 @@ async function openBlock(blockId) {
 
   const feed = (bytes) => {
     const vt = filter.push(bytes);
-    if (vt.length) term.write(vt);
+    if (!vt.length) return;
+    noteRedraw(vt);
+    term.write(vt);
   };
 
   const onRex = (msg) => {
     if (msg.type === 'resize' && msg.cols && msg.rows) {
+      // A program may print its whole history again for the new size.
+      if (msg.cols !== term.cols || msg.rows !== term.rows) startRedraw();
       term.resize(msg.cols, msg.rows);
       fitFont();
     } else if (msg.type === 'child_exited') {
@@ -823,8 +827,12 @@ async function openBlock(blockId) {
       head = joined;
       const len = snapshotLength(head);
       if (len === -1) return; // wait for more bytes
+      // Taking the block may have set a new size, and a program may now print
+      // its whole history again. So the terminal stays hidden from the first
+      // screen until the output pauses.
       if (len === 0) { // a stream without a snapshot
         phase = 'live';
+        startRedraw();
         term.reset();
         setLink('term', 'live');
         return feed(head);
@@ -836,6 +844,7 @@ async function openBlock(blockId) {
         snap = await decodeSnapshot(head.subarray(0, len));
       } catch { /* drawn by the server below */ }
       if (current.data !== ws) return;
+      startRedraw();
       term.reset();
       if (snap) {
         term.resize(snap.cols, snap.rows);
@@ -865,6 +874,59 @@ async function openBlock(blockId) {
   });
   current.data = ws;
   takeBlock().catch((e) => setStatus(`크기를 바꾸지 못했어요: ${e.message}`, true));
+}
+
+// ---- Full redraws --------------------------------------------------------
+//
+// Some programs, such as agy, answer a size change by clearing the screen
+// and the scrollback and printing their whole history again. That happens
+// each time this page takes a block and sets its size. Shown as it arrives,
+// the history runs past from the top, which is slow to watch. So when a
+// block opens, after a size change, or when the output clears the
+// scrollback, the terminal is hidden. It shows again at the bottom when the
+// output pauses.
+
+const REDRAW_QUIET_MS = 150;
+const REDRAW_MAX_MS = 4000;
+let redraw = null; // { until, timer }
+
+/** True if the bytes clear the scrollback (ESC [ 3 J). */
+function clearsScrollback(vt) {
+  for (let i = 0; i + 3 < vt.length; i++) {
+    if (vt[i] === 0x1b && vt[i + 1] === 0x5b && vt[i + 2] === 0x33 && vt[i + 3] === 0x4a) return true;
+  }
+  return false;
+}
+
+function startRedraw() {
+  if (!redraw) {
+    redraw = { until: performance.now() + REDRAW_MAX_MS, timer: 0 };
+    ui.term.classList.add('redrawing');
+  }
+  waitForQuiet();
+}
+
+function noteRedraw(vt) {
+  if (!redraw && clearsScrollback(vt)) startRedraw();
+  else if (redraw) waitForQuiet();
+}
+
+function waitForQuiet() {
+  clearTimeout(redraw.timer);
+  const wait = Math.max(0, Math.min(REDRAW_QUIET_MS, redraw.until - performance.now()));
+  redraw.timer = setTimeout(endRedraw, wait);
+}
+
+function endRedraw() {
+  if (!redraw) return;
+  clearTimeout(redraw.timer);
+  redraw = null;
+  // The callback runs once the terminal has taken in everything written so far.
+  term.write('', () => {
+    if (redraw) return; // another redraw started meanwhile
+    term.scrollToBottom();
+    ui.term.classList.remove('redrawing');
+  });
 }
 
 /** Fallback when the snapshot cannot be decoded: ask the server for the screen as VT. */
@@ -1218,15 +1280,20 @@ const KEY_CATALOG = {
   pgup: { label: 'PgUp', group: '이동', make: Keys.pageUp },
   pgdn: { label: 'PgDn', group: '이동', make: Keys.pageDown },
 };
-for (const l of 'cdzlraeuwkbo') {
+for (const l of 'abcdefghijklmnopqrstuvwxyz') {
+  const L = l.toUpperCase();
   // Shown the way terminals write them: ^C is Ctrl C.
-  KEY_CATALOG[`ctrl-${l}`] = { label: `^${l.toUpperCase()}`, aria: `Ctrl ${l.toUpperCase()}`, group: 'Ctrl 조합', make: () => Keys.ctrl(l) };
+  KEY_CATALOG[`ctrl-${l}`] = { label: `^${L}`, aria: `Ctrl ${L}`, group: 'Ctrl 조합', make: () => Keys.ctrl(l) };
+}
+for (const l of 'abcdefghijklmnopqrstuvwxyz') {
+  const L = l.toUpperCase();
+  KEY_CATALOG[`alt-${l}`] = { label: `Alt ${L}`, group: 'Alt 조합', make: () => Keys.alt(l) };
 }
 for (let n = 1; n <= 12; n++) KEY_CATALOG[`f${n}`] = { label: `F${n}`, group: 'F 키', make: () => Keys.f(n) };
 for (const ch of '|~/\\-_*$`\'":;<>{}[]()&!#=@%^+?') {
   KEY_CATALOG[`sym:${ch}`] = { label: ch, group: '기호', make: () => Keys.text(ch) };
 }
-const GROUPS = ['기능', '키', '이동', 'Ctrl 조합', '기호', 'F 키'];
+const GROUPS = ['기능', '키', '이동', 'Ctrl 조합', 'Alt 조합', '기호', 'F 키'];
 const DEFAULT_BAR = ['escape', 'tab', 'ctrl', 'ctrl-c', 'ctrl-d', 'up', 'down', 'left', 'right', 'backspace', 'newline', 'enter', 'file'];
 
 // An entry is a catalog id, or { label, text, enter } for your own button.
